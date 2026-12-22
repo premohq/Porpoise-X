@@ -50,6 +50,15 @@ void ring(Gfx &g, float cx, float cy, float r, Color c, float thick)
     g.panel(cx - r, cy - r, r * 2, r * 2, at_alpha(c, 0), 1, r, c, thick);
 }
 
+/* Christmas mode's, as Playtendoh's app/festive.h has them: the same lights and flakes, in the same places */
+int g_festive = 0;
+constexpr float kLightSpan = 240, kLightSag = 13;
+float wire_y(float x)
+{
+    const float along = std::fmod(x, kLightSpan) / kLightSpan;
+    return 2 + 4 * kLightSag * along * (1 - along);
+}
+
 /* A soft shadow under a box: thin layers, so no edge of one shows */
 void shadow(Gfx &g, float x, float y, float w, float h, float radius, int depth, float strength = 1)
 {
@@ -277,6 +286,46 @@ void App::ec_disc(const EcColours &c, float cx, float cy, float r, float turn)
 
 /* Orbit: the launcher's dial, as tall as the screen, its middle off the left edge; the quick actions around it, the
  * one in focus at its pointer, the game in its middle. The list is beside it. */
+void set_ecam_festive(int festive)
+{
+    g_festive = std::clamp(festive, 0, 2);
+}
+
+void draw_ecam_lights(Gfx &g, double time)
+{
+    if (!g_festive)
+        return;
+    const Color wire = rgba(0x2B4A38), colours[] = {rgba(0xE5404C), rgba(0xFFC94D), rgba(0x2FA866), rgba(0x4D9FFF)};
+    for (float x = 0; x < 1920; x += 20)
+        g.line(x, wire_y(x), x + 20, wire_y(x + 20), 2, wire);
+    for (int i = 0; i < 32; ++i)
+    {
+        const float x = 30 + float(i) * 60, y = wire_y(x);
+        const float light = g_festive == 2 ? 1.0f : 0.62f + 0.38f * float(std::sin(time * 1.4 + i * 2.4));
+        const Color c = colours[i % 4];
+        g.blob(x, y + 11, 60, 60, with_alpha(c, 0.5f * light));
+        g.panel(x - 3, y - 1, 6, 6, wire, 1, 1.5f);
+        g.panel(x - 5, y + 4, 10, 15, mix(mix(c, rgba(0x000000), 0.3f), c, light), 1, 5);
+        g.panel(x - 2.5f, y + 7, 3, 5, rgba(0xFFFFFF, 0.35f + 0.4f * light), 1, 1.5f);
+    }
+}
+
+void draw_ecam_snow(Gfx &g, double time)
+{
+    if (!g_festive)
+        return;
+    const auto fraction = [](float x) { return x - std::floor(x); };
+    const float t = g_festive == 2 ? 0.0f : float(time);
+    for (int i = 0; i < 72; ++i)
+    {
+        const float n = float(i), a = fraction(std::sin(n * 12.9898f) * 43758.547f), b = fraction(std::sin(n * 78.233f) * 12543.21f),
+                    c = fraction(std::sin(n * 39.425f) * 24634.63f), depth = float(i % 3) * 0.5f;
+        const float x = a * 1960 - 20 + std::sin(t * (0.3f + 0.3f * c) + n) * (14 + 18 * depth);
+        const float y = std::fmod(t * (22 + 34 * depth + 12 * c) + b * 1140, 1140.0f) - 30;
+        disc(g, x, y, i % 9 == 4 ? (18 + 10 * c) * 0.25f : (4 + 4 * depth + 2 * c) / 2, rgba(0xFFFFFF, 0.4f + 0.4f * depth));
+    }
+}
+
 void App::ec_draw_orbit(const EcColours &c, float t, double dt)
 {
     Gfx &g = *g_;

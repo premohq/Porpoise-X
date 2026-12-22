@@ -3628,6 +3628,11 @@ void draw_ecam_launch_screen(Gfx &g, bool wii, Texture *cover, Texture *ground, 
         g.image(ground, 960 - bw * 0.5f, 540 - bh * 0.5f, bw, bh, rgba(0xFFFFFF, 170.0f / 255.0f));
     }
     g.panel_across(0, 0, 1920, 1080, rgba(0x05070D, 238.0f / 255.0f), rgba(0x05070D, 160.0f / 255.0f));
+    /* Christmas mode's, in real seconds as the quotes below */
+    static const std::chrono::steady_clock::time_point festive_from = std::chrono::steady_clock::now();
+    const double festive_time = std::chrono::duration<double>(std::chrono::steady_clock::now() - festive_from).count();
+    draw_ecam_snow(g, festive_time);
+    draw_ecam_lights(g, festive_time);
     /* the cover, as the launcher's tile showed it, with a soft shadow */
     const float ch = 520, cw = cover && cover->height > 0 ? ch * float(cover->width) / float(cover->height) : ch * 0.75f;
     const float x0 = 200, y0 = (1080 - ch) * 0.5f;

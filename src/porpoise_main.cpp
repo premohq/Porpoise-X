@@ -3310,6 +3310,8 @@ int main(int argc, char **argv)
                         banner = s.substr(7);
                     else if (s == "side=Wii")
                         wii = true;
+                    else if (s.rfind("festive=", 0) == 0)
+                        porpoise::ui::set_ecam_festive(std::atoi(s.c_str() + 8));
                     else if (s.rfind("quote=", 0) == 0)
                         quotes.emplace_back(s.substr(6), std::string());
                     else if (s.rfind("quote_by=", 0) == 0 && !quotes.empty())
@@ -3466,6 +3468,8 @@ int main(int argc, char **argv)
                     look.corners = std::clamp(float(std::atof(v.c_str())), 0.0f, 1.5f);
                 else if (k == "media")
                     look.media = v;
+                else if (k == "festive")
+                    porpoise::ui::set_ecam_festive(std::atoi(v.c_str()));
                 else if (k.rfind("colour.", 0) == 0)
                 {
                     /* the theme's, by tokens.json's names, as Playtendoh keeps them: aabbggrr */

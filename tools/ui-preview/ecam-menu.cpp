@@ -296,6 +296,7 @@ int main(int argc, char **argv)
         {"ink-0", 0xEEF2F7FF}, {"ink-1", 0xFFFFFFFF}, {"ink-2", 0xE3E8F0FF}, {"glass", 0xFFFFFFB8}, {"glass-edge", 0x0B0F1A1A},
         {"text", 0x10172AFF},  {"text-2", 0x10172AB8}, {"text-3", 0x10172A7A}, {"bad", 0xC92A3AFF}};
     constexpr std::uint32_t kDown = 1u << 1, kRight = 1u << 3, kCross = 1u << 4, kCircle = 1u << 5; /* ui_app.hpp's Btn */
+    set_ecam_festive(std::getenv("PREVIEW_FESTIVE") ? 1 : 0); /* Playtendoh's Christmas mode */
     Input none;
     const char *const only = std::getenv("PREVIEW_DESIGN"); /* 0, 1 or 2: that design alone (three at once) */
     for (int design = only ? std::atoi(only) : 0; design < (only ? std::atoi(only) + 1 : 3); ++design)

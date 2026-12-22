@@ -134,6 +134,12 @@ std::uint32_t gc_menu_bits();
 using EcamQuotes = std::vector<std::pair<std::string, std::string>>;
 void draw_ecam_launch_screen(Gfx &g, bool wii, Texture *cover, Texture *ground, const std::string &title, const std::string &details,
                              const std::string &status, float progress, double time, const EcamQuotes *quotes = nullptr);
+/* Playtendoh's Christmas mode (its app/festive.h, "festive" in its session file): 0 off, 1 on, 2 on and still. A string
+ * of lights along the top of the menu and the loading screen, and snow behind the loading screen's cover and words
+ * (ui_app_ecam_looks.cpp). */
+void set_ecam_festive(int festive);
+void draw_ecam_lights(Gfx &g, double time);
+void draw_ecam_snow(Gfx &g, double time);
 
 class App
 {

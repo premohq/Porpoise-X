@@ -2183,6 +2183,13 @@ void App::draw_game_menu(double time)
         glass_block(g, x + w * 0.5f, y + h * 0.5f, w, h, 22, 0, 0, 36, face);
     }
 
+    if (ecam_) /* its string of lights, in Christmas mode: along the top, or hung from the Wii's top band */
+    {
+        g.set_layer(0, design == EcDesign::Bands ? 170.0f * t : 0.0f, t);
+        draw_ecam_lights(g, time);
+        g.set_layer(slide, rise, shown_by);
+    }
+
     /* Playtendoh's header: the cover in its box, the name, the system's and Running's chips. */
     float hy = y + 34;
     if (ecam_ && design == EcDesign::Classic && menu_game_)
