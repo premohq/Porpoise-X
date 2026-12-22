@@ -2204,5 +2204,19 @@
  "Dual Core in Step (Sync GPU)": "双核同步（Sync GPU）",
  "Sapphire glass in a grid room, the boxes in a cover flow, the tabs along the top.": "网格空间中的蓝宝石玻璃，包装盒以封面流排列，标签页位于顶部。",
  "Liquid glass lit by the colors of the game you're on, your games as real cases. Triangle opens the menu from anywhere.": "液态玻璃被当前游戏的色彩照亮，你的游戏就是真实的包装盒。在任何地方按△都能打开菜单。",
- "Porpoise Legacy": "Porpoise Legacy"
+ "Porpoise Legacy": "Porpoise Legacy",
+ "Turn the dial": "转动转盘",
+ "Quit to the library": "退出到游戏库",
+ "Hold": "按住",
+ "Back to the game": "返回游戏",
+ "Controller test": "手柄测试",
+ "Not set": "未分配",
+ "Press a button": "按下按键",
+ "Reset to defaults": "恢复默认",
+ "This player's DualSense input, live.": "实时显示此玩家的 DualSense 发送的所有输入。",
+ "Press Cross, then the DualSense button to use. If another button already uses it, the two swap.": "按 × 键，再按要指定的 DualSense 按键。如果另一个按键已使用它，两者会互换。",
+ "No button pressed. Nothing changed.": "未按下任何按键，因此保持不变。",
+ "Touchpad click": "触摸板键",
+ "Earned": "已获得",
+ "Choose the DualSense button for each button.": "每个按键由哪个DualSense按键按下。"
 }

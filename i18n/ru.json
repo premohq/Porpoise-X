@@ -2204,5 +2204,19 @@
  "Dual Core in Step (Sync GPU)": "Два ядра синхронно (Sync GPU)",
  "Sapphire glass in a grid room, the boxes in a cover flow, the tabs along the top.": "Сапфировое стекло в комнате из сетки, коробки в ленте обложек, вкладки сверху.",
  "Liquid glass lit by the colors of the game you're on, your games as real cases. Triangle opens the menu from anywhere.": "Жидкое стекло, подсвеченное цветами выбранной игры, ваши игры — настоящие коробки. Треугольник откроет меню откуда угодно.",
- "Porpoise Legacy": "Porpoise Legacy"
+ "Porpoise Legacy": "Porpoise Legacy",
+ "Turn the dial": "Повернуть диск",
+ "Quit to the library": "Выйти в библиотеку",
+ "Hold": "Удерживать",
+ "Back to the game": "Вернуться в игру",
+ "Controller test": "Проверка контроллера",
+ "Not set": "Не назначено",
+ "Press a button": "Нажмите кнопку",
+ "Reset to defaults": "Сбросить по умолчанию",
+ "This player's DualSense input, live.": "Всё, что отправляет DualSense этого игрока, в реальном времени.",
+ "Press Cross, then the DualSense button to use. If another button already uses it, the two swap.": "Крестик, затем кнопка DualSense для неё. Если она уже была у другой кнопки, они поменяются.",
+ "No button pressed. Nothing changed.": "Ни одна кнопка не была нажата, всё осталось как было.",
+ "Touchpad click": "Нажатие сенсорной панели",
+ "Earned": "Получено",
+ "Choose the DualSense button for each button.": "Какая кнопка DualSense нажимает каждую кнопку."
 }

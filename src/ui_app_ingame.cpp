@@ -895,6 +895,7 @@ void App::open_game_menu(Game *game, Settings *play)
     ec_cat_ = 0;
     ec_scroll_ = ec_scroll_target_ = 0;
     ec_ring_ok_ = false;
+    ec_turned_ = false;
     menu_anim_ = 0;
     menu_closing_ = false;
     menu_answer_ = 0;
@@ -1103,6 +1104,37 @@ int App::update_game_menu(const Input &in, double dt)
         const bool wii_game = menu_game_ && menu_game_->platform == "Wii";
         const std::vector<int> cat_tabs = sheet_categories(menu_draft_, wii_game, tabs);
         const int cats = int(cat_tabs.size()) + 1;
+        /* Orbit's dial, as Playtendoh's side_menu.h: Up and Down (or L1 and R1) turn it, Right goes on to the list,
+         * which goes round from end to end; Left on a row it doesn't change, or L1 and R1, come back */
+        const bool dial = ec_design() == EcDesign::Orbit;
+        if (dial && (pressed(BtnL1 | BtnR1) || (!ec_open_ && ec_on_tiles_ && (up || down))))
+        {
+            if (!ec_open_ && ec_on_tiles_)
+                ec_tile_ = std::clamp(ec_tile_ + (pressed(BtnL1 | BtnR1) ? (pressed(BtnR1) ? 1 : -1) : down ? 1 : -1), 0, kEcTiles - 1);
+            ec_open_ = false;
+            ec_on_tiles_ = true;
+            ec_hold_ = -1;
+            menu_confirm_ = false;
+            menu_restart_armed_ = false;
+            sfx(Sound::MenuScroll);
+            return 0;
+        }
+        if (dial && !ec_open_ && ec_on_tiles_ && right)
+        {
+            ec_on_tiles_ = false;
+            ec_cat_ = std::clamp(ec_cat_, 0, cats - 1);
+            ec_hold_ = -1;
+            sfx(Sound::MenuScroll);
+            return 0;
+        }
+        if (dial && !ec_open_ && !ec_on_tiles_ && left && ec_cat_ != ec_shown_ &&
+            (ec_cat_ == cats - 1 || cat_tabs[std::size_t(ec_cat_)] < kEcFast || cat_tabs[std::size_t(ec_cat_)] == kEcRestart))
+        {
+            ec_on_tiles_ = true;
+            ec_hold_ = -1;
+            sfx(Sound::MenuScroll);
+            return 0;
+        }
         if (ec_open_)
         {
             /* In the open category's rows. Its ends lead out to the list. */
@@ -1170,6 +1202,8 @@ int App::update_game_menu(const Input &in, double dt)
                     ach_focus_ = shown_rows - 1;
                     ec_open_ = true;
                 }
+                else if (dial && ((up && ec_cat_ == 0) || (down && ec_cat_ == cats - 1)))
+                    ec_cat_ = down ? 0 : cats - 1;
                 else if ((up && ec_cat_ == 0) || (down && ec_cat_ == cats - 1))
                     ec_on_tiles_ = true;
                 else
@@ -1179,9 +1213,9 @@ int App::update_game_menu(const Input &in, double dt)
             }
             if (ec_on_tiles_)
             {
-                if (left || right)
+                if ((left || right) && !dial)
                 {
-                    ec_tile_ = std::clamp(ec_tile_ + (right ? 1 : -1), 0, 3);
+                    ec_tile_ = std::clamp(ec_tile_ + (right ? 1 : -1), 0, kEcTiles - 1);
                     ec_hold_ = -1;
                     sfx(Sound::MenuScroll);
                 }
@@ -2020,6 +2054,30 @@ void App::draw_controller_lines(float x, float y, float w, const Mapping &m)
     draw_group(kEndRStick, {{Icon::RStick, -1, tr("C-Stick")}, {Icon::R3, CtlR3, ""}});
 }
 
+#ifdef PORPOISE_UI_PREVIEW
+bool App::preview_ecam_category(bool buttons)
+{
+    const int tabs = kTabCount + (menu_has_achievements() ? 1 : 0);
+    const std::vector<int> cats = sheet_categories(menu_draft_, wii_side_colour(), tabs);
+    const auto at = std::find(cats.begin(), cats.end(), buttons ? kEcButtons : int(kTabCount));
+    if (at == cats.end())
+        return false;
+    ec_on_tiles_ = ec_open_ = false;
+    ec_cat_ = ec_shown_ = int(at - cats.begin());
+    menu_tab_ = *at;
+    menu_row_ = ach_focus_ = 0;
+    return true;
+}
+
+void App::preview_ecam_quit()
+{
+    ec_on_tiles_ = ec_open_ = false;
+    ec_shown_ = -1;
+    menu_tab_ = kTabGame;
+    ec_cat_ = int(sheet_categories(menu_draft_, wii_side_colour(), kTabCount + (menu_has_achievements() ? 1 : 0)).size());
+}
+#endif
+
 bool App::wii_side_colour() const
 {
     return menu_game_ && menu_game_->platform == "Wii";
@@ -2071,9 +2129,10 @@ void App::draw_game_menu(double time)
     const std::vector<std::string> waiting = menu_draft_.changed_keys(*menu_play_);
     const Color kPending = rgba(0xFFC857);
     g.set_layer();
-    if (ecam_)
+    const EcDesign design = ecam_ ? ec_design() : EcDesign::Classic;
+    if (ecam_ && design == EcDesign::Classic)
         g.panel_across(0, 0, 1920, 1080, rgba(0x04060C, (200.0f / 255.0f) * t), rgba(0x04060C, (48.0f / 255.0f) * t));
-    else
+    else if (!ecam_)
         g.panel(0, 0, 1920, 1080, rgba(0x03050A, 0.55f * t), 1, 0);
 
     /* The panel slides in. Playtendoh's sheet (its app/side_menu.h): from the left, where it is, how wide,
@@ -2082,14 +2141,30 @@ void App::draw_game_menu(double time)
     const bool gl = !ecam_;
     /* Playtendoh 6.0's sheet: full height, against the screen's left edge */
     const float w = ecam_ ? 700.0f : 720.0f, x = ecam_ ? 0.0f : 1892.0f - w, y = ecam_ ? 0.0f : 28.0f, h = ecam_ ? 1080.0f : 1024.0f;
-    const float slide = (ecam_ ? -1.0f : 1.0f) * (w + 80) * (1.0f - t);
-    const Color kAccent = rgba(wii_side_colour() ? 0x3FCFF0 : 0x6F6CFF);
-    g.set_layer(slide, 0, 0.3f + 0.7f * t);
-    if (ecam_)
+    /* (Playtendoh's other designs, ui_app_ecam_looks.cpp, come in their own way: the list with them) */
+    const float slide = design == EcDesign::Orbit ? 40 * (1.0f - t) : design != EcDesign::Classic ? 0.0f
+                                                                    : (ecam_ ? -1.0f : 1.0f) * (w + 80) * (1.0f - t);
+    const float rise = design == EcDesign::Disc ? 1080 * (1.0f - t) : 0.0f;
+    const float shown_by = design == EcDesign::Classic ? 0.3f + 0.7f * t : design == EcDesign::Disc ? 1.0f : t;
+    /* the launcher's theme's colours; the dial and the machine are dark on every theme */
+    const EcColours ec = ec_colours(design == EcDesign::Orbit || design == EcDesign::Disc);
+    const Color kAccent = ec.accent;
+    g.set_layer(slide, rise, shown_by);
+    const double ec_dt = std::clamp(time - ec_time_, 0.0, 0.1);
+    if (design == EcDesign::Orbit)
+        ec_draw_orbit(ec, t, ec_dt);
+    else if (design == EcDesign::Bands)
+        ec_draw_bands(ec, t);
+    else if (design == EcDesign::Disc)
+        ec_draw_disc(ec, t, !ec_open_ && !ec_on_tiles_ && ec_hold_ >= 0 && ec_cat_ == int(sheet_categories(p, wii_side_colour(), kTabCount + (menu_has_achievements() ? 1 : 0)).size()));
+    g.set_layer(slide, rise, shown_by);
+    if (design != EcDesign::Classic)
+        ;
+    else if (ecam_)
     {
         /* glass, darker at its foot, the side's colour a glow in its top corner; its edge a hairline in that
          * colour with a soft shadow beyond it (side_menu.h) */
-        g.panel(x, y, w, h, rgba(0x0C1120, 238.0f / 255.0f), 0.62f, 0);
+        g.panel(x, y, w, h, ec.sheet, std::clamp(ec.foot.g / std::max(0.01f, ec.sheet.g), 0.5f, 1.2f), 0);
         g.blob(x + 180, y + 40, 760, 420, with_alpha(kAccent, 0.12f));
         g.panel_across(x + w, y, 36, h, rgba(0x000000, 0.31f), rgba(0x000000, 0.0f));
         g.line(x + w, y, x + w, y + h, 1.5f, with_alpha(kAccent, 0.35f));
@@ -2110,8 +2185,9 @@ void App::draw_game_menu(double time)
 
     /* Playtendoh's header: the cover in its box, the name, the system's and Running's chips. */
     float hy = y + 34;
-    if (ecam_ && menu_game_)
+    if (ecam_ && design == EcDesign::Classic && menu_game_)
     {
+        const float corner = ecam_look_.corners;
         Texture *cover = cover_of(*menu_game_);
         const float box = 124, cx = 64, cy = 72;
         float cw = box * 0.75f, ch = box;
@@ -2121,27 +2197,17 @@ void App::draw_game_menu(double time)
             cw = float(cover->width) * fit_k;
             ch = float(cover->height) * fit_k;
             g.blob(cx + cw * 0.5f, cy + ch + 6, cw * 1.3f, 30, rgba(0x000000, 0.45f)); /* a soft shadow under it */
-            g.image(cover, cx, cy, cw, ch, kWhite, 12);
-            g.panel(cx, cy, cw, ch, kClear, 1, 12, rgba(0xFFFFFF, 0.15f), 1);
+            g.image(cover, cx, cy, cw, ch, kWhite, 12 * corner);
+            g.panel(cx, cy, cw, ch, kClear, 1, 12 * corner, with_alpha(ec.wash, 0.15f), 1);
         }
         else
-            g.panel(cx, cy, cw, ch, rgba(0xFFFFFF, 0.047f), 1, 12);
+            g.panel(cx, cy, cw, ch, with_alpha(ec.wash, 0.047f), 1, 12 * corner);
         const float tx = cx + cw + 26, tw = x + w - 40 - tx;
-        const Color text = rgba(0xF5F7FB);
         /* the chips first, the name under them (side_menu.h, 6.0) */
-        const float chips_y = cy + 4 - 50;
-        const std::string sys = menu_game_->platform == "Wii" ? "WII" : "GAMECUBE";
-        const float chip = 24 + 22 + g.measure(Font::SemiBold, 18, sys) + 1.5f * float(sys.size());
-        g.panel(tx, chips_y + 50, chip, 34, with_alpha(kAccent, 0.16f), 1, 10);
-        g.panel(tx + 12, chips_y + 60, 14, 14, kAccent, 1, 4);
-        g.text_mid(Font::SemiBold, 18, tx + 34, chips_y + 67, kAccent, Align::Left, sys, 1.5f);
-        const std::string running = tr("RUNNING");
-        const float chip2 = 24 + g.measure(Font::SemiBold, 18, running) + 1.5f * float(running.size());
-        g.panel(tx + chip + 8, chips_y + 50, chip2, 34, rgba(0xFFFFFF, 22.0f / 255.0f), 1, 10);
-        g.text_mid(Font::SemiBold, 18, tx + chip + 20, chips_y + 67, rgba(0xF5F7FB, 179.0f / 255.0f), Align::Left, running, 1.5f);
-        g.text_mid(Font::SemiBold, 32, tx, cy + 64, text, Align::Left, fit(g, Font::SemiBold, 32, menu_game_->title, tw));
+        ec_chips(ec, tx, cy + 4);
+        g.text_mid(Font::SemiBold, 32, tx, cy + 64, ec.title, Align::Left, fit(g, Font::SemiBold, 32, menu_game_->title, tw));
         if (!ecam_details_.empty())
-            g.text_mid(Font::Regular, 20, tx, cy + 104, rgba(0xF5F7FB, 117.0f / 255.0f), Align::Left, fit(g, Font::Regular, 20, ecam_details_, tw));
+            g.text_mid(Font::Regular, 20, tx, cy + 104, ec.faint, Align::Left, fit(g, Font::Regular, 20, ecam_details_, tw));
         hy = 232;
     }
     if (!ecam_ && menu_game_)
@@ -2443,14 +2509,15 @@ void App::draw_game_menu(double time)
     };
     if (ecam_)
     {
-    /* side_menu.h's, 6.0 */
-    const float kInset = 64, kInner = 576, kTilesTop = 232, kTileH = 132, kGap = 12, kRowH = 56, kPitch = 60;
-    const float list_top = kTilesTop + kTileH + 24, list_bottom = y + h - 164, footer = y + h - 100;
-    const double dt = std::clamp(time - ec_time_, 0.0, 0.1);
+    /* side_menu.h's, 6.0; where each design has them, ec_plan's */
+    const bool beside = (menu_tab_ == kTabCount && ec_open_) || (menu_tab_ == kEcButtons && ec_shown_ >= 0);
+    const EcPlan plan = ec_plan(beside && !menu_slots_mode_);
+    const float corner = ecam_look_.corners;
+    const float kInset = plan.x, kInner = plan.w, kTilesTop = 232, kGap = 12, kRowH = plan.row_h, kPitch = plan.pitch;
+    const float list_top = plan.top, list_bottom = plan.bottom;
+    const double dt = ec_dt;
     ec_time_ = time;
-    /* menu_canvas.h's Side(): the same values, its 0-255 alphas as they are */
-    const Color text_c = rgba(0xF5F7FB), copy = rgba(0xF5F7FB, 179.0f / 255.0f), faint = rgba(0xF5F7FB, 117.0f / 255.0f),
-                row_fill = rgba(0xFFFFFF, 14.0f / 255.0f), edge = rgba(0xFFFFFF, 26.0f / 255.0f);
+    const Color text_c = ec.title, copy = ec.copy, faint = ec.faint, row_fill = ec.row, edge = ec.edge;
     /* Its Chevron: two thin strokes. point: 0 right, 1 left, 2 down */
     const auto chevron = [&](float cx_, float cy_, Color c, int point) {
         const float r = 6, thick = 2.2f;
@@ -2466,84 +2533,42 @@ void App::draw_game_menu(double time)
     };
 
     /* The tiles. */
+    if (design == EcDesign::Classic)
     {
-        static const char *const kNames[4] = {"Resume", "Save State", "Load State", "Reset"};
         const float tw = kInner / 4;
         for (int i = 0; i < 4; ++i)
         {
             const float tx = kInset + float(i) * tw;
             const bool on = !ec_open_ && ec_on_tiles_ && i == ec_tile_;
             /* a round button each, the focused one filled in the side's colour (side_menu.h, 6.0) */
-            const float ix = tx + tw * 0.5f, iy = kTilesTop + 38, th_ = 2.4f, radius = 36;
+            const float ix = tx + tw * 0.5f, iy = kTilesTop + 38, radius = 36;
             if (on)
             {
                 g.panel(ix - radius - 9, iy - radius - 9, (radius + 9) * 2, (radius + 9) * 2, with_alpha(kAccent, 0.16f), 1, radius + 9);
                 g.panel(ix - radius, iy - radius, radius * 2, radius * 2, kAccent, 1, radius);
             }
             else
-                g.panel(ix - radius, iy - radius, radius * 2, radius * 2, rgba(0xFFFFFF, 0.063f), 1, radius, rgba(0xFFFFFF, 0.08f), 1);
-            /* Its icon, drawn as Playtendoh's menu_canvas.h has them, its name under it. */
-            const Color ink = on ? rgba(0x05070D) : text_c;
-            if (i == 0)
-                g.glyph(Glyph::Arrow, ix, iy, 22, ink, kPi * 0.5f);
-            else if (i == 1)
-            {
-                /* a disk: its body with a cut corner, the label and the shutter */
-                const float bx[6] = {-12, 7, 12, 12, -12, -12}, by[6] = {-12, -12, -7, 12, 12, -12};
-                for (int k = 0; k < 5; ++k)
-                    g.line(ix + bx[k], iy + by[k], ix + bx[k + 1], iy + by[k + 1], th_, ink);
-                g.panel(ix - 6 - th_ / 2, iy - 12 - th_ / 2, 11 + th_, 7 + th_, kClear, 1, 0, ink, th_);
-                g.panel(ix - 7 - th_ / 2, iy + 2 - th_ / 2, 14 + th_, 10 + th_, kClear, 1, 0, ink, th_);
-            }
-            else if (i == 2)
-            {
-                /* an arrow down into a tray */
-                g.line(ix, iy - 13, ix, iy + 4, th_, ink);
-                g.line(ix - 7, iy - 3, ix, iy + 4, th_, ink);
-                g.line(ix + 7, iy - 3, ix, iy + 4, th_, ink);
-                g.line(ix - 12, iy + 3, ix - 12, iy + 12, th_, ink);
-                g.line(ix - 12, iy + 12, ix + 12, iy + 12, th_, ink);
-                g.line(ix + 12, iy + 12, ix + 12, iy + 3, th_, ink);
-            }
-            else
-            {
-                /* an arrow round, back to the start: three quarters of a circle, its head at the top */
-                constexpr int kArc = 18;
-                const float ar = 12;
-                for (int k = 0; k < kArc; ++k)
-                {
-                    const float a0 = -kPi * 0.5f + 1.5f * kPi * float(k) / kArc, a1 = -kPi * 0.5f + 1.5f * kPi * float(k + 1) / kArc;
-                    g.line(ix + ar * std::cos(a0), iy + ar * std::sin(a0), ix + ar * std::cos(a1), iy + ar * std::sin(a1), th_, ink);
-                }
-                g.line(ix, iy - ar, ix - 6, iy - ar - 5, th_, ink);
-                g.line(ix, iy - ar, ix - 6, iy - ar + 5, th_, ink);
-                /* held: a ring round the tile fills, as a held row's does */
-                if (on && ec_hold_ >= 0)
-                {
-                    const float progress = std::min(1.0f, float((time_ - ec_hold_) / 0.6));
-                    constexpr int kSegments = 40;
-                    for (int s = 0; s < kSegments && float(s + 1) / kSegments <= progress; ++s)
-                    {
-                        const float a0 = -kPi * 0.5f + 2 * kPi * float(s) / kSegments, a1 = -kPi * 0.5f + 2 * kPi * float(s + 1) / kSegments;
-                        const float rr = radius + 5;
-                        g.line(ix + rr * std::cos(a0), iy + rr * std::sin(a0), ix + rr * std::cos(a1), iy + rr * std::sin(a1), 3, kWhite);
-                    }
-                }
-            }
-            g.text_mid(Font::Regular, 20, ix, kTilesTop + 96, on ? kWhite : copy, Align::Center, fit(g, Font::Regular, 20, tr(kNames[i]), tw - 8));
+                g.panel(ix - radius, iy - radius, radius * 2, radius * 2, with_alpha(ec.wash, 0.063f), 1, radius, with_alpha(ec.wash, 0.08f), 1);
+            /* Its icon, its name under it; held, a ring round it fills, as a held row's does */
+            ec_tile_icon(i, ix, iy, on ? ec.accent_ink : text_c);
+            if (on && i == 3)
+                ec_hold_ring(ix, iy, radius + 5, ec.title);
+            g.text_mid(Font::Regular, 20, ix, kTilesTop + 96, on ? ec.title : copy, Align::Center, fit(g, Font::Regular, 20, tr(ec_tile_name(i)), tw - 8));
         }
     }
     /* The saving and loading slots take the list's place. */
     if (menu_slots_mode_)
     {
         const bool saving = menu_slots_mode_ == 1;
-        g.text_mid(Font::SemiBold, 26, kInset + 4, list_top + 16, kWhite, Align::Left, tr(saving ? "Save to which slot?" : "Load which slot?"));
+        g.text_mid(Font::SemiBold, 26, kInset + 4, list_top + 16, design == EcDesign::Bands ? rgba(0xF5F7FB) : ec.title, Align::Left, tr(saving ? "Save to which slot?" : "Load which slot?"));
         const float sw = (kInner - kGap * 2) / 3, sh = sw * 0.62f, sy = list_top + 44;
         for (int i = 0; i < porpoise::states::kSlots; ++i)
         {
             const float sx = kInset + float(i) * (sw + kGap);
             const bool on = i == menu_slot_;
-            g.panel(sx, sy, sw, sh, row_fill, 1, 14, on ? (menu_confirm_ && saving ? rgba(0xFFB347) : kWhite) : edge, on ? 2.5f : 1);
+            if (design == EcDesign::Bands)
+                g.panel(sx, sy, sw, sh + (menu_slot_used_[i] ? 62.0f : 38.0f), with_alpha(ec.sheet, 1.0f), 1, 14 * corner);
+            g.panel(sx, sy, sw, sh, row_fill, 1, 14 * corner, on ? (menu_confirm_ && saving ? rgba(0xFFB347) : design == EcDesign::Bands ? kAccent : ec.title) : edge, on ? 2.5f : 1);
             if (menu_slot_tex_[i])
             {
                 const float a = float(menu_slot_tex_[i]->width) / float(std::max(1, menu_slot_tex_[i]->height));
@@ -2553,13 +2578,14 @@ void App::draw_game_menu(double time)
                     ih = sh - 8;
                     iw = ih * a;
                 }
-                g.image(menu_slot_tex_[i], sx + (sw - iw) * 0.5f, sy + (sh - ih) * 0.5f, iw, ih, kWhite, 10);
+                g.image(menu_slot_tex_[i], sx + (sw - iw) * 0.5f, sy + (sh - ih) * 0.5f, iw, ih, kWhite, 10 * corner);
             }
             else
                 g.text_mid(Font::Regular, 20, sx + sw * 0.5f, sy + sh * 0.5f, faint, Align::Center, menu_slot_used_[i] ? tr("Saved") : tr("Empty"));
-            g.text_mid(Font::SemiBold, 20, sx + 4, sy + sh + 20, on ? kWhite : copy, Align::Left, trf("Slot {n}", {{"n", std::to_string(i + 1)}}));
+            const float tag = design == EcDesign::Bands ? 14.0f : 4.0f;
+            g.text_mid(Font::SemiBold, 20, sx + tag, sy + sh + 20, on ? ec.title : copy, Align::Left, trf("Slot {n}", {{"n", std::to_string(i + 1)}}));
             if (menu_slot_used_[i])
-                g.text_mid(Font::Regular, 16, sx + 4, sy + sh + 44, faint, Align::Left, fit(g, Font::Regular, 16, slot_date(menu_slot_time_[i]), sw - 8));
+                g.text_mid(Font::Regular, 16, sx + tag, sy + sh + 44, faint, Align::Left, fit(g, Font::Regular, 16, slot_date(menu_slot_time_[i]), sw - tag * 2));
         }
     }
     else
@@ -2635,7 +2661,7 @@ void App::draw_game_menu(double time)
                 }
         }
         /* Hold, Cross and its ring, as a row to confirm has them */
-        const auto hold_mark = [&](float right, float cy, Color colour) {
+        const auto hold_mark = [&](float right, float cy, Color colour, Color words) {
             const float r = 11, rcx = right - r;
             const float progress = ec_hold_ >= 0 ? std::min(1.0f, float((time_ - ec_hold_) / 0.6)) : 0.0f;
             constexpr int kSegments = 32;
@@ -2646,10 +2672,14 @@ void App::draw_game_menu(double time)
                 g.line(rcx + r * std::cos(a0), cy + r * std::sin(a0), rcx + r * std::cos(a1), cy + r * std::sin(a1), 3, lit ? colour : with_alpha(colour, 0.25f));
             }
             const float bx = right - r * 2 - 12 - 9;
-            g.line(bx - 7.2f, cy - 7.2f, bx + 7.2f, cy + 7.2f, 2.2f, copy);
-            g.line(bx - 7.2f, cy + 7.2f, bx + 7.2f, cy - 7.2f, 2.2f, copy);
-            g.text_mid(Font::Regular, 24, bx - 19, cy + 1, copy, Align::Right, tr("Hold"));
+            g.line(bx - 7.2f, cy - 7.2f, bx + 7.2f, cy + 7.2f, 2.2f, words);
+            g.line(bx - 7.2f, cy + 7.2f, bx + 7.2f, cy - 7.2f, 2.2f, words);
+            g.text_mid(Font::Regular, 24, bx - 19, cy + 1, words, Align::Right, tr("Hold"));
         };
+        /* the words of a row in focus: dark on Orbit's light pill */
+        const bool pill = plan.focus == EcFocus::Pill;
+        const Color on_ink = pill ? rgba(0x05070D) : ec.title, on_copy = pill ? rgba(0x05070D, 0.7f) : ec.title,
+                    on_accent = pill ? rgba(0x05070D) : kAccent;
         const float room = list_bottom - list_top;
         if (focus_line >= 0)
         {
@@ -2667,7 +2697,8 @@ void App::draw_game_menu(double time)
         const float total = ly - (kPitch - kRowH);
         ec_scroll_target_ = std::clamp(ec_scroll_target_, 0.0f, std::max(0.0f, total - room));
         ec_scroll_ += (ec_scroll_target_ - ec_scroll_) * (ec_ring_ok_ ? 1.0f - std::exp(-16.0f * float(dt)) : 1.0f);
-        g.set_clip(list_top - 8, list_bottom + 8);
+        const float kText = plan.focus == EcFocus::Tile ? 30.0f : 20.0f;
+        g.set_clip(list_top - 8 + rise, list_bottom + 8 + rise);
         /* The focus: a tint of the side's colour with a bar at its left, gliding to the focused row (side_menu.h,
          * 6.0, in place of the double ring) */
         if (focus_line >= 0)
@@ -2679,15 +2710,27 @@ void App::draw_game_menu(double time)
             for (int i = 0; i < 3; ++i)
                 ec_ring_[i] += (target[i] - ec_ring_[i]) * k;
             ec_ring_ok_ = true;
-            const Color tint = f.cat == quit_cat ? rgba(0xFF7272) : kAccent;
-            g.panel(ec_ring_[0], ec_ring_[1], ec_ring_[2], kRowH, with_alpha(tint, 0.17f), 1, 14, with_alpha(tint, 0.38f), 1);
-            g.panel(ec_ring_[0] + 6, ec_ring_[1] + 14, 4, kRowH - 28, tint, 1, 2);
+            const Color tint = f.cat == quit_cat ? ec.bad : kAccent;
+            const float fx = ec_ring_[0], fy = ec_ring_[1], fw = ec_ring_[2];
+            if (plan.focus == EcFocus::Bar)
+            {
+                g.panel(fx, fy, fw, kRowH, with_alpha(tint, 0.17f), 1, 14 * corner, with_alpha(tint, 0.38f), 1);
+                g.panel(fx + 6, fy + 14, 4, kRowH - 28, tint, 1, 2);
+            }
+            else if (plan.focus == EcFocus::Pill)
+            {
+                /* filled in the words' colour, as Orbit's Play */
+                g.panel(fx - 4, fy - 4, fw + 8, kRowH + 8, with_alpha(tint, 0.4f), 1, kRowH * 0.5f + 4);
+                g.panel(fx, fy, fw, kRowH, ec.title, 1, kRowH * 0.5f);
+            }
+            else if (plan.focus == EcFocus::Lamp)
+                g.panel(fx, fy, fw, kRowH, rgba(0xFFFFFF, 0.086f), 1, 12 * corner, rgba(0xFFFFFF, 0.06f), 1);
         }
         else
             ec_ring_ok_ = false;
         /* an open category's rows on a thin guide down their left, in place of a box each */
         for (std::size_t i = 0; i < lines.size(); ++i)
-            if (lines[i].row >= 0 && (i == 0 || lines[i - 1].row < 0))
+            if (plan.focus != EcFocus::Tile && lines[i].row >= 0 && (i == 0 || lines[i - 1].row < 0))
             {
                 std::size_t last = i;
                 while (last + 1 < lines.size() && lines[last + 1].row >= 0)
@@ -2705,18 +2748,36 @@ void App::draw_game_menu(double time)
             const float indent = child ? 28.0f : 0.0f, rx = kInset + indent, rw = kInner - indent;
             if (ry + kRowH < list_top - 8 || ry > list_bottom + 8)
                 continue;
-            if (quit)
-                g.panel(kInset, ry - 13, kInner, 1, rgba(0xFFFFFF, 0.08f), 1, 0);
+            if (quit && plan.focus != EcFocus::Tile)
+                g.panel(kInset, ry - 13, kInner, 1, with_alpha(ec.wash, 0.08f), 1, 0);
+            if (plan.focus == EcFocus::Tile)
+            {
+                /* a pill each over the game, the one in focus framed in the side's colour */
+                const Color frame = quit ? ec.bad : kAccent;
+                if (on)
+                    g.panel(rx - 7, ry - 7, rw + 14, kRowH + 14, with_alpha(frame, 0.35f), 1, kRowH * 0.5f + 7);
+                g.panel(rx, ry, rw, kRowH, with_alpha(ec.sheet, 1.03f), 1, kRowH * 0.5f, on ? frame : edge, on ? 3.5f : 1.5f);
+                g.panel(rx, ry, rw, kRowH, row_fill, 1, kRowH * 0.5f);
+            }
+            else if (plan.focus == EcFocus::Lamp)
+            {
+                /* a lamp at its left, lit in focus */
+                const Color lamp = quit ? ec.bad : kAccent;
+                const float lx = rx, lit = ry + kRowH * 0.5f;
+                if (on)
+                    g.panel(lx - 9, lit - 9, 18, 18, with_alpha(lamp, 0.3f), 1, 9);
+                g.panel(lx - 4.5f, lit - 4.5f, 9, 9, on ? lamp : rgba(0xFFFFFF, 0.2f), 1, 4.5f);
+            }
             const float cy = ry + kRowH * 0.5f;
-            float right = rx + rw - 14;
+            float right = rx + rw - (plan.focus == EcFocus::Tile ? 26.0f : 14.0f);
             if (!row_p)
             {
                 const std::string label = quit ? tr("Quit to the library") : cat_tab == kEcGba ? std::string("GBA")
                                           : cat_tab == kEcButtons ? tr("Buttons")
                                                                   : tr(kCats[cat_tab]);
-                g.text_mid(Font::SemiBold, 26, rx + 20, cy, quit ? rgba(0xFF7272) : on ? kWhite : text_c, Align::Left, label);
+                g.text_mid(Font::SemiBold, 26, rx + kText, cy, quit && !(on && pill) ? ec.bad : on ? on_ink : text_c, Align::Left, label);
                 if (!quit)
-                    chevron(right - 4, cy, on ? text_c : faint, l.cat == ec_shown_ ? 2 : 0);
+                    chevron(right - 4, cy, on ? on_ink : faint, l.cat == ec_shown_ ? 2 : 0);
                 /* What it's set to, beside the chevron, as the Wii U's categories say */
                 if (!quit)
                 {
@@ -2752,10 +2813,10 @@ void App::draw_game_menu(double time)
                                 }
                     }
                     if (!says.empty())
-                        g.text_mid(Font::Regular, 24, right - 28, cy + 1, on ? text_c : faint, Align::Right, fit(g, Font::Regular, 24, says, rw * 0.5f));
+                        g.text_mid(Font::Regular, 24, right - 28, cy + 1, on ? on_copy : faint, Align::Right, fit(g, Font::Regular, 24, says, rw * 0.5f));
                 }
                 if (quit && on)
-                    hold_mark(right, cy, rgba(0xFF7272));
+                    hold_mark(right, cy, plan.focus == EcFocus::Pill ? on_ink : ec.bad, plan.focus == EcFocus::Pill ? on_copy : copy);
                 continue;
             }
             const Row &row = *row_p;
@@ -2774,7 +2835,7 @@ void App::draw_game_menu(double time)
             float value_left = right;
             if (((!child && row.kind == Kind::Restart) || (child && row.kind == Kind::PadReset)) && on)
             {
-                hold_mark(right, cy, kAccent);
+                hold_mark(right, cy, on_accent, plan.focus == EcFocus::Pill ? on_copy : copy);
                 value_left = right - 120;
             }
             else if (!value.empty())
@@ -2782,16 +2843,16 @@ void App::draw_game_menu(double time)
                 const bool show_arrows = on && arrows;
                 if (show_arrows)
                 {
-                    chevron(right - 4, cy, kAccent, 0);
+                    chevron(right - 4, cy, on_accent, 0);
                     right -= 22;
                 }
                 const bool slider = row.iv && row.key == std::string("volume") && row.values.size() > 1;
                 const float slider_w = slider ? 132.0f + 18.0f : 0.0f;
                 const float label_room = g.measure(label_font, label_size, label) + 36;
-                const float room_v = std::max(rw * 0.34f, right - rx - 20 - label_room - slider_w);
+                const float room_v = std::max(rw * 0.34f, right - rx - kText - label_room - slider_w);
                 value = fit(g, Font::Regular, 24, value, room_v);
                 const float vw = g.measure(Font::Regular, 24, value);
-                g.text_mid(Font::Regular, 24, right, cy + 1, on ? text_c : faint, Align::Right, value);
+                g.text_mid(Font::Regular, 24, right, cy + 1, on ? on_copy : faint, Align::Right, value);
                 value_left = right - vw;
                 if (slider)
                 {
@@ -2801,27 +2862,27 @@ void App::draw_game_menu(double time)
                     const float knob = track_left + (track_right - track_left) * at;
                     /* thin, to a small knob (6.0) */
                     const float knob_r = on ? 8.0f : 6.0f;
-                    g.panel(track_left, cy - 2, track_right - track_left, 4, rgba(0xFFFFFF, 0.11f), 1, 2);
-                    g.panel(track_left, cy - 2, knob - track_left, 4, on ? kAccent : with_alpha(kAccent, 0.7f), 1, 2);
-                    g.panel(knob - knob_r, cy - knob_r, knob_r * 2, knob_r * 2, text_c, 1, knob_r);
+                    g.panel(track_left, cy - 2, track_right - track_left, 4, on && pill ? rgba(0x05070D, 0.25f) : with_alpha(ec.wash, 0.14f), 1, 2);
+                    g.panel(track_left, cy - 2, knob - track_left, 4, on ? on_accent : with_alpha(kAccent, 0.7f), 1, 2);
+                    g.panel(knob - knob_r, cy - knob_r, knob_r * 2, knob_r * 2, on ? on_ink : text_c, 1, knob_r);
                     value_left = track_left - 12;
                 }
                 if (show_arrows)
-                    chevron(value_left - 14, cy, kAccent, 1);
+                    chevron(value_left - 14, cy, on_accent, 1);
                 if (show_arrows)
                     value_left -= 22;
             }
             else if (row.kind == Kind::Group)
             {
-                chevron(right - 4, cy, on ? copy : faint, g_group_open[std::clamp(row.index, 0, kGroupCount - 1)] ? 2 : 0);
+                chevron(right - 4, cy, on ? on_copy : faint, g_group_open[std::clamp(row.index, 0, kGroupCount - 1)] ? 2 : 0);
                 value_left = right - 22;
             }
             else if (on)
             {
-                chevron(right - 4, cy, copy, 0);
+                chevron(right - 4, cy, on_copy, 0);
                 value_left = right - 22;
             }
-            g.text_mid(label_font, label_size, rx + 20 + (row.child ? 24.0f : 0.0f), cy + (child ? 1.0f : 0.0f), on ? kWhite : child ? copy : text_c, Align::Left,
+            g.text_mid(label_font, label_size, rx + kText + (row.child ? 24.0f : 0.0f), cy + (child ? 1.0f : 0.0f), on ? on_ink : child ? copy : text_c, Align::Left,
                        fit(g, label_font, label_size, label, std::max(80.0f, value_left - rx - 40)));
         }
         g.clear_clip();
@@ -2829,8 +2890,8 @@ void App::draw_game_menu(double time)
         {
             /* the one in focus, large, beside the sheet */
             g.set_layer(0, 0, t);
-            draw_achievement_card(1000, 120, 840, 840);
-            g.set_layer(slide, 0, 0.3f + 0.7f * t);
+            draw_achievement_card(plan.beside_x, plan.beside_y, plan.beside_w, plan.beside_h);
+            g.set_layer(slide, rise, shown_by);
         }
         if (menu_tab_ == kEcButtons && ec_shown_ >= 0)
         {
@@ -2840,13 +2901,13 @@ void App::draw_game_menu(double time)
             if (ec_open_ && menu_row_ >= 0 && menu_row_ < int(rows.size()) && rows[std::size_t(menu_row_)].kind == Kind::PadButton)
                 focused = p.mapping().control[std::clamp(rows[std::size_t(menu_row_)].index, 0, GcCount - 1)];
             g.set_layer(0, 0, t);
-            draw_pad_beside(p, focused, pad_listen_ >= 0, kAccent);
-            g.set_layer(slide, 0, 0.3f + 0.7f * t);
+            draw_pad_beside(p, focused, pad_listen_ >= 0, ec_colours(true), plan);
+            g.set_layer(slide, rise, shown_by);
         }
         if (total > room)
         {
             const float bar_top = list_top + room * ec_scroll_ / total, bar_h = room * room / total;
-            g.panel(x + w - 18, bar_top, 3, bar_h, rgba(0xFFFFFF, 0.25f), 1, 1.5f);
+            g.panel(design == EcDesign::Classic ? x + w - 18 : plan.x + plan.w + 16, bar_top, 3, bar_h, design == EcDesign::Bands ? rgba(0xFFFFFF, 0.4f) : with_alpha(ec.wash, 0.25f), 1, 1.5f);
         }
     }
     /* The help, two lines at most, or what's just happened. */
@@ -2905,10 +2966,11 @@ void App::draw_game_menu(double time)
                             text = tr(help_for(r, p));
             }
         }
-        float ly = list_bottom + 26;
-        for (const std::string &l : wrap(g, Font::Regular, 20, text, kInner, 2))
+        float ly = plan.help_y;
+        const float size = design == EcDesign::Bands ? 24.0f : 20.0f;
+        for (const std::string &l : wrap(g, Font::Regular, size, text, design == EcDesign::Bands ? 1600.0f : plan.help_w, design == EcDesign::Bands ? 1 : 2))
         {
-            g.text_mid(Font::Regular, 20, kInset, ly, faint, Align::Left, l);
+            g.text_mid(Font::Regular, size, plan.help_x, ly, design == EcDesign::Classic || design == EcDesign::Disc ? faint : copy, Align::Left, l);
             ly += 26;
         }
     }
@@ -2916,20 +2978,25 @@ void App::draw_game_menu(double time)
     {
         /* menu_canvas.h's Hint: its Button, in lines, and what it does */
         /* under a hairline (6.0) */
-        g.panel(kInset, footer, kInner, 1, rgba(0xFFFFFF, 0.08f), 1, 0);
-        float px = kInset;
-        const float py = footer + 16;
-        enum Mark { MarkCross, MarkCircle, MarkChange, MarkSquare };
+        if (design != EcDesign::Orbit)
+            g.panel(plan.hints_x, plan.hints_y - 16, plan.hints_w, 1, with_alpha(ec.wash, 0.08f), 1, 0);
+        float px = plan.hints_x;
+        const float py = plan.hints_y;
+        enum Mark { MarkCross, MarkCircle, MarkChange, MarkSquare, MarkTurn };
         std::vector<std::pair<Mark, std::string>> hints = {{MarkCross, tr("Choose")}};
+        if (design == EcDesign::Orbit && !menu_slots_mode_)
+            hints.insert(hints.begin(), {MarkTurn, tr("Turn the dial")});
         if (!menu_slots_mode_)
             hints.push_back({MarkChange, tr("Change")});
         hints.push_back({MarkCircle, ec_open_ || menu_slots_mode_ ? tr("Back") : tr("Back to the game")});
         if (!waiting.empty())
             hints.push_back({MarkSquare, tr("Apply")});
+        /* (Orbit's L1 and R1 are keys: wider than a mark) */
+        const auto mark_w = [](Mark mark) { return mark == MarkTurn ? 78.0f : 30.0f; };
         float words = 0;
         for (const auto &hint : hints)
-            words += 30 + g.measure(Font::Regular, 22, hint.second) + 32;
-        const float size = words <= kInner - 8 ? 22.0f : std::max(22.0f * 0.75f, 22.0f * (kInner - 8) / words);
+            words += mark_w(hint.first) + g.measure(Font::Regular, 22, hint.second) + 32;
+        const float size = words <= plan.hints_w - 8 ? 22.0f : std::max(22.0f * 0.75f, 22.0f * (plan.hints_w - 8) / words);
         for (const auto &hint : hints)
         {
             const float bx = px + 11, by = py + 14, r = 9, thick = 2.2f;
@@ -2942,6 +3009,13 @@ void App::draw_game_menu(double time)
                 g.panel(bx - r - thick / 2, by - r - thick / 2, (r + thick / 2) * 2, (r + thick / 2) * 2, kClear, 1, r + thick / 2, copy, thick);
             else if (hint.first == MarkSquare)
                 g.panel(bx - r * 0.8f - thick / 2, by - r * 0.8f - thick / 2, r * 1.6f + thick, r * 1.6f + thick, kClear, 1, 2, copy, thick);
+            else if (hint.first == MarkTurn)
+                for (int key = 0; key < 2; ++key)
+                {
+                    const float kx = px + float(key) * 36;
+                    g.panel(kx, by - 11, 32, 22, kClear, 1, 7, copy, 2);
+                    g.text_mid(Font::SemiBold, 13, kx + 16, by, copy, Align::Center, key ? "R1" : "L1");
+                }
             else
                 for (const float side : {-1.0f, 1.0f})
                 {
@@ -2949,8 +3023,8 @@ void App::draw_game_menu(double time)
                     g.line(tip, by, tip - side * 6, by - 6, thick, copy);
                     g.line(tip, by, tip - side * 6, by + 6, thick, copy);
                 }
-            g.text_mid(Font::Regular, size, px + 30, py + 13, copy, Align::Left, hint.second);
-            px += 30 + g.measure(Font::Regular, size, hint.second) + 32 * size / 22.0f;
+            g.text_mid(Font::Regular, size, px + mark_w(hint.first), py + 13, copy, Align::Left, hint.second);
+            px += mark_w(hint.first) + g.measure(Font::Regular, size, hint.second) + 32 * size / 22.0f;
         }
     }
     }
@@ -3308,33 +3382,39 @@ void App::pad_capture()
 
 /* The DualSense beside the sheet, Zacksly's drawing (assets/ui/dualsense.png), each GameCube button's chip in a
  * column beside it on a line from its control: Playtendoh's side_menu.h DrawPad, place for place. */
-void App::draw_pad_beside(const Settings &p, int focused_control, bool listening, Color accent)
+void App::draw_pad_beside(const Settings &p, int focused_control, bool listening, const EcColours &c_, const EcPlan &plan)
 {
     Gfx &g = *g_;
     /* each control's centre on the drawing, in its 1400x900 units (ui_app_controls.cpp's kSpots), in Control order */
     static constexpr float kSpot[CtlCount][2] = {{1035, 399}, {1114, 319}, {955, 319}, {1035, 240}, {372, 140}, {1028, 140},
                                                  {366, 112},  {1034, 112}, {525, 468}, {873, 468}, {949, 198}, {700, 233},
                                                  {363, 250},  {363, 388},  {299, 319}, {428, 319}};
-    /* the drawing, 640 wide, centred at x 1310 */
-    constexpr float kArtX = 990, kArtY = 372, kArtScale = 640.0f / 1400.0f;
+    const Color accent = c_.accent;
+    /* the drawing, in the middle of its place, a column of chips at each side */
+    const bool classic = ec_design() == EcDesign::Classic;
+    const float art_w = classic ? 640.0f : std::min(640.0f, plan.beside_w - 270);
+    const float kArtX = classic ? 990.0f : plan.beside_x + (plan.beside_w - art_w) * 0.5f, kArtScale = art_w / 1400.0f;
+    const float kArtY = classic ? 372.0f : plan.beside_y + (plan.beside_h - 900 * kArtScale) * 0.5f + 40;
     const auto spot_x = [&](int c) { return kArtX + kSpot[c][0] * kArtScale; };
     const auto spot_y = [&](int c) { return kArtY + kSpot[c][1] * kArtScale; };
-    const Color title = rgba(0xF5F7FB), faint = rgba(0xF5F7FB, 117.0f / 255.0f);
-    g.text_mid(Font::SemiBold, 32, 960, 156, title, Align::Left, tr("Your controller"));
-    g.text_mid(Font::Regular, 20, 960, 196, faint, Align::Left,
-               fit(g, Font::Regular, 20, tr("Each button shows the console's button it presses."), 900));
+    const Color title = c_.title, faint = c_.faint;
+    const float words_x = classic ? 960.0f : plan.beside_x, words_y = classic ? 156.0f : plan.beside_y + 20;
+    g.text_mid(Font::SemiBold, 32, words_x, words_y, title, Align::Left, tr("Your controller"));
+    g.text_mid(Font::Regular, 20, words_x, words_y + 40, faint, Align::Left,
+               fit(g, Font::Regular, 20, tr("Each button shows the console's button it presses."), classic ? 900.0f : plan.beside_w));
     if (!pad_art_tried_)
     {
         pad_art_tried_ = true;
         pad_art_ = g.texture_file(g.asset_dir() + "/ui/dualsense.png");
     }
     if (pad_art_)
-        g.image(pad_art_, kArtX, kArtY, 640, 900 * kArtScale, rgba(0xFFFFFF, 0.94f));
+        g.image(pad_art_, kArtX, kArtY, art_w, 900 * kArtScale, rgba(0xFFFFFF, 0.94f));
     else
     {
         /* no drawing: the controller's outline, so the chips still have a place */
-        g.panel(kArtX + 90, kArtY + 40, 460, 340, kClear, 1, 120, with_alpha(accent, 0.55f), 2.2f);
-        g.panel(kArtX + 215, kArtY + 45, 210, 115, kClear, 1, 16, rgba(0xFFFFFF, 0.19f), 2.2f);
+        const float k = art_w / 640;
+        g.panel(kArtX + 90 * k, kArtY + 40 * k, 460 * k, 340 * k, kClear, 1, 120 * k, with_alpha(accent, 0.55f), 2.2f);
+        g.panel(kArtX + 215 * k, kArtY + 45 * k, 210 * k, 115 * k, kClear, 1, 16, rgba(0xFFFFFF, 0.19f), 2.2f);
     }
     /* the focused row's control lit; while it waits for a press, every one */
     const float pulse = 0.75f + 0.25f * std::sin(float(time_) * 5.0f);
@@ -3364,7 +3444,7 @@ void App::draw_pad_beside(const Settings &p, int focused_control, bool listening
         chips.push_back({gc, c, side == 0 ? kArtY - 46 : spot_y(c), side});
     }
     std::stable_sort(chips.begin(), chips.end(), [&](const Chip &a, const Chip &b) { return spot_y(a.control) < spot_y(b.control); });
-    constexpr float kGapY = 42, kTop = 300, kBottom = 860;
+    const float kGapY = classic ? 42.0f : 38.0f, kTop = classic ? 300.0f : plan.beside_y + 100, kBottom = classic ? 860.0f : plan.beside_y + plan.beside_h - 10;
     for (int side : {-1, 1})
     {
         std::vector<Chip *> column;
@@ -3387,7 +3467,7 @@ void App::draw_pad_beside(const Settings &p, int focused_control, bool listening
         const std::string label = tr(kPadButtonNames[chip.gc]);
         const float h = on ? 38.0f : 32.0f, size = on ? 20.0f : 17.0f;
         const float w = std::max(h, g.measure(Font::Bold, size, label) + h * 0.8f);
-        const float cx = chip.side < 0 ? kArtX - 30 - w / 2 : chip.side > 0 ? kArtX + 640 + 30 + w / 2 : spot_x(chip.control);
+        const float cx = chip.side < 0 ? kArtX - 30 - w / 2 : chip.side > 0 ? kArtX + art_w + 30 + w / 2 : spot_x(chip.control);
         const float edge_x = chip.side < 0 ? cx + w / 2 : chip.side > 0 ? cx - w / 2 : cx;
         const float edge_y = chip.side == 0 ? chip.y + h / 2 : chip.y;
         const float fx = spot_x(chip.control), fy = spot_y(chip.control);

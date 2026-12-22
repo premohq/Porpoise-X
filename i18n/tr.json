@@ -2204,5 +2204,19 @@
  "Dual Core in Step (Sync GPU)": "Eş zamanlı çift çekirdek (Sync GPU)",
  "Sapphire glass in a grid room, the boxes in a cover flow, the tabs along the top.": "Izgaralı bir odada safir cam; kutular kapak akışında, sekmeler üstte.",
  "Liquid glass lit by the colors of the game you're on, your games as real cases. Triangle opens the menu from anywhere.": "Açık olan oyunun renkleriyle aydınlanan sıvı cam; oyunlarınız gerçek kutular olarak. Üçgen menüyü her yerden açar.",
- "Porpoise Legacy": "Porpoise Legacy"
+ "Porpoise Legacy": "Porpoise Legacy",
+ "Turn the dial": "Kadranı çevir",
+ "Quit to the library": "Kütüphaneye çık",
+ "Hold": "Basılı tut",
+ "Back to the game": "Oyuna dön",
+ "Controller test": "Kumanda testi",
+ "Not set": "Atanmadı",
+ "Press a button": "Bir tuşa basın",
+ "Reset to defaults": "Varsayılanlara sıfırla",
+ "This player's DualSense input, live.": "Bu oyuncunun DualSense'inin gönderdiği her şey, canlı.",
+ "Press Cross, then the DualSense button to use. If another button already uses it, the two swap.": "Çarpı, ardından onun için DualSense tuşu. O tuş başka bir tuştaysa ikisi yer değiştirir.",
+ "No button pressed. Nothing changed.": "Hiçbir tuşa basılmadı, olduğu gibi kalıyor.",
+ "Touchpad click": "Dokunmatik yüzey tıklaması",
+ "Earned": "Kazanıldı",
+ "Choose the DualSense button for each button.": "Her tuşa hangi DualSense tuşunun bastığı."
 }

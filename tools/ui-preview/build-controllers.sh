@@ -2,10 +2,13 @@
 # Builds and runs tools/ui-preview/controllers.cpp on Linux (or WSL) with
 # lavapipe: PNGs of Settings > Controllers & Accessories and its test screen
 # with DolphinBar states set by hand, in build/ui-preview/controllers/.
+# With "ecam-menu" (and a folder of pictures: ecam-menu.cpp), the in-game menu
+# as Playtendoh starts it, in build/ui-preview/ecam-menu/.
 # Needs clang++, libvulkan and a Vulkan driver (mesa-vulkan-drivers' lavapipe).
 set -euo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
-out="$root/build/ui-preview/controllers"
+what=${1:-controllers}
+out="$root/build/ui-preview/$what"
 obj="$root/build/ui-preview/obj"
 mkdir -p "$out" "$obj"
 [[ -f $root/build/title_build_identity.h ]] ||
@@ -31,11 +34,11 @@ for f in "$root"/src/*.cpp "$root"/src/*.c; do
     fi
     objects+=("$o")
 done
-clang++ -std=c++20 "${flags[@]}" -c "$root/tools/ui-preview/controllers.cpp" -o "$obj/controllers_preview.o"
+clang++ -std=c++20 "${flags[@]}" -c "$root/tools/ui-preview/$what.cpp" -o "$obj/${what}_preview.o"
 # The console's and the desktop's own calls (video out, pad, HTTP, network
 # shares, the core loader) are never made by these screens: each gets a stub
 # that returns 0, generated from what the link is missing.
-link=(clang++ -o "$obj/controllers" "$obj/controllers_preview.o" "${objects[@]}" -l:libvulkan.so.1 -lpthread -lz)
+link=(clang++ -o "$obj/$what" "$obj/${what}_preview.o" "${objects[@]}" -l:libvulkan.so.1 -lpthread -lz)
 : > "$obj/stubs.c"
 if ! "${link[@]}" -Wl,--no-demangle 2> "$obj/link.txt"; then
     grep -o "undefined reference to \`[A-Za-z0-9_]*'" "$obj/link.txt" | sed "s/.*\`\(.*\)'/\1/" | sort -u |
@@ -43,4 +46,4 @@ if ! "${link[@]}" -Wl,--no-demangle 2> "$obj/link.txt"; then
     clang -w -c "$obj/stubs.c" -o "$obj/stubs.o"
     "${link[@]}" "$obj/stubs.o"
 fi
-"$obj/controllers" "$root/assets" "$out" "$out"
+"$obj/$what" "$root/assets" "${2:-$out}" "$out"

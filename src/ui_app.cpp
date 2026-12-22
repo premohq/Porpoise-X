@@ -90,6 +90,8 @@ void App::forget_textures()
     ecam_cover_tried_ = false;
     ecam_ground_tex_ = nullptr;
     ecam_ground_tried_ = false;
+    ecam_media_tex_ = nullptr;
+    ecam_media_tried_ = false;
     wordmark_ = wordmark_mark_ = nullptr;
     eye_tex_ = nullptr;
     eye_seq_ = 0;

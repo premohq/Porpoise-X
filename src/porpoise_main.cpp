@@ -3437,6 +3437,7 @@ int main(int argc, char **argv)
         const std::string file = g_data + "/playtendoh-session.txt";
         std::string side, title, details, cover, banner;
         porpoise::ui::EcamQuotes quotes; /* quote= then quote_by=, in the order to show them */
+        porpoise::ui::App::EcamLook look;
         if (std::FILE *f = std::fopen(file.c_str(), "r"))
         {
             char line[1024];
@@ -3459,6 +3460,18 @@ int main(int argc, char **argv)
                     cover = v;
                 else if (k == "banner")
                     banner = v;
+                else if (k == "menu")
+                    look.design = std::atoi(v.c_str());
+                else if (k == "corners")
+                    look.corners = std::clamp(float(std::atof(v.c_str())), 0.0f, 1.5f);
+                else if (k == "media")
+                    look.media = v;
+                else if (k.rfind("colour.", 0) == 0)
+                {
+                    /* the theme's, by tokens.json's names, as Playtendoh keeps them: aabbggrr */
+                    const std::uint32_t c = std::uint32_t(std::strtoul(v.c_str(), nullptr, 16));
+                    look.colours[k.substr(7)] = porpoise::ui::rgba((c & 255) << 16 | (c >> 8 & 255) << 8 | (c >> 16 & 255), float(c >> 24) / 255.0f);
+                }
                 else if (k == "quote")
                     quotes.emplace_back(v, std::string());
                 else if (k == "quote_by" && !quotes.empty())
@@ -3468,6 +3481,7 @@ int main(int argc, char **argv)
             std::remove(file.c_str());
         }
         g_app.set_ecam_session(side, title, details, cover, banner);
+        g_app.set_ecam_look(std::move(look));
         g_app.set_ecam_quotes(std::move(quotes));
     }
     g_app.set_diagnostics(diagnostics);

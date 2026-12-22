@@ -2204,5 +2204,19 @@
  "Dual Core in Step (Sync GPU)": "동기화 듀얼 코어 (Sync GPU)",
  "Sapphire glass in a grid room, the boxes in a cover flow, the tabs along the top.": "격자 공간 속 사파이어 글래스, 패키지는 커버 플로로, 탭은 위쪽에 늘어섭니다.",
  "Liquid glass lit by the colors of the game you're on, your games as real cases. Triangle opens the menu from anywhere.": "플레이 중인 게임의 색으로 빛나는 리퀴드 글래스, 게임은 실제 패키지로. 어디서든 △를 누르면 메뉴가 열립니다.",
- "Porpoise Legacy": "Porpoise Legacy"
+ "Porpoise Legacy": "Porpoise Legacy",
+ "Turn the dial": "다이얼 돌리기",
+ "Quit to the library": "라이브러리로 나가기",
+ "Hold": "길게 누르기",
+ "Back to the game": "게임으로 돌아가기",
+ "Controller test": "컨트롤러 테스트",
+ "Not set": "할당 안 됨",
+ "Press a button": "버튼을 누르세요",
+ "Reset to defaults": "기본값으로 초기화",
+ "This player's DualSense input, live.": "이 플레이어의 DualSense가 보내는 모든 입력을 실시간으로 보여 줍니다.",
+ "Press Cross, then the DualSense button to use. If another button already uses it, the two swap.": "× 버튼을 누른 다음, 지정할 DualSense 버튼을 누르세요. 다른 버튼에 이미 지정되어 있으면 서로 바뀝니다.",
+ "No button pressed. Nothing changed.": "버튼을 누르지 않아 그대로 유지됩니다.",
+ "Touchpad click": "터치패드 버튼",
+ "Earned": "달성",
+ "Choose the DualSense button for each button.": "각 버튼을 누를 DualSense 버튼입니다."
 }

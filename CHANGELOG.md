@@ -3,6 +3,11 @@
 ## Unreleased
 
 **New**
+- **Started by Playtendoh, the in-game menu looks as its launcher does:** in
+  its theme's colours, and in the design of its layout: Classic's sheet,
+  Orbit's dial, or Console's, for the GameCube the machine with the game's own
+  disc turning in it and for the Wii bands across the screen with pills
+  between them. The achievement beside the list is in the same colours.
 - **Game Boy Advance on the link cable (beta):** a GameCube port set to GBA
   (Integrated) is Dolphin's own GBA (mGBA, built into the core), for The Wind
   Waker's Tingle Tuner, Four Swords Adventures and the other link games. Needs

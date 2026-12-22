@@ -261,6 +261,22 @@ void App::draw_achievement_card(float x, float y, float w, float h)
     const float ch = std::min(h, std::max(520.0f, content));
     y += (h - ch) * 0.5f;
     h = ch;
+    /* Under Playtendoh: a card of its theme's, as the menu beside it is (ui_app_ecam_looks.cpp) */
+    const EcColours c = ec_colours(ec_design() == EcDesign::Orbit || ec_design() == EcDesign::Disc);
+    const Color title_c = ecam_ ? c.title : kWhite, words_c = ecam_ ? c.copy : kSoft, points_c = ecam_ ? c.accent : kGold,
+                faint_c = ecam_ ? c.faint : kLavender;
+    if (ecam_)
+    {
+        const float r = 24 * ecam_look_.corners;
+        for (int i = 12; i >= 1; --i)
+            g.panel(x - float(i) * 1.6f, y - float(i) + 5, w + float(i) * 3.2f, h + float(i) * 2.6f, rgba(0x000000, 0.016f), 1, r + float(i) * 1.6f);
+        Color sheet = c.sheet;
+        sheet.a = 0.97f;
+        g.panel(x, y, w, h, sheet, 1, r);
+        g.panel(x, y, w, h, c.row, 1, r, a.unlocked ? with_alpha(c.accent, 0.8f) : c.edge, a.unlocked ? 2.5f : 1.5f);
+    }
+    else
+    {
     Glass face;
     face.tint = rgba(0x13308A, 0.86f);
     face.rim = a.unlocked ? kGold : rgba(0x8BD9FF);
@@ -269,33 +285,34 @@ void App::draw_achievement_card(float x, float y, float w, float h)
     face.glow = a.unlocked ? 14 : 8;
     face.phase = 0.3f;
     glass_block(g, x + w * 0.5f, y + h * 0.5f, w, h, 18, 0, 0, 30, face);
+    }
     draw_badge(a.badge_url, a.unlocked, x + (w - bs) * 0.5f, y + 56, bs);
     float ly = y + 56 + bs + 58;
     for (const std::string &l : title)
     {
-        g.text_mid(Font::Bold, ts(36), x + w * 0.5f, ly, kWhite, Align::Center, l);
+        g.text_mid(Font::Bold, ts(36), x + w * 0.5f, ly, title_c, Align::Center, l);
         ly += 46;
     }
     ly += 6;
     for (const std::string &l : desc)
     {
-        g.text_mid(Font::Regular, ts(26), x + w * 0.5f, ly, kSoft, Align::Center, l);
+        g.text_mid(Font::Regular, ts(26), x + w * 0.5f, ly, words_c, Align::Center, l);
         ly += 36;
     }
     ly += 22;
-    g.text_mid(Font::Bold, ts(30), x + w * 0.5f, ly, kGold, Align::Center,
+    g.text_mid(Font::Bold, ts(30), x + w * 0.5f, ly, points_c, Align::Center,
                plural((long long)a.points, "1 point", "{n} points"));
     ly += 48;
     std::string state = a.unlocked ? trf("Unlocked {date}", {{"date", unlock_date(a.unlock_time)}})
                                    : a.progress.empty() ? tr("Locked")
                                                         : trf("Locked \xE2\x80\xA2 {progress}", {{"progress", a.progress}});
-    g.text_mid(Font::SemiBold, ts(26), x + w * 0.5f, ly, a.unlocked ? kCyan : kLavender, Align::Center, state);
+    g.text_mid(Font::SemiBold, ts(26), x + w * 0.5f, ly, a.unlocked ? (ecam_ ? c.title : kCyan) : faint_c, Align::Center, state);
     ly += 40;
     if (a.rarity > 0.0f)
     {
         char pct[16];
         std::snprintf(pct, sizeof pct, "%.1f", double(a.rarity));
-        g.text_mid(Font::Regular, ts(22), x + w * 0.5f, ly, kLavender, Align::Center,
+        g.text_mid(Font::Regular, ts(22), x + w * 0.5f, ly, faint_c, Align::Center,
                    trf("{pct}% of players have it", {{"pct", pct}}));
         ly += 34;
     }

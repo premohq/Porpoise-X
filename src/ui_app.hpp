@@ -1102,6 +1102,21 @@ public:
         ecam_details_ = details;
         ecam_cover_ = cover;
     }
+    /* How Playtendoh's launcher looks (its session file too): the menu's design (0 Classic, 1 Orbit, 2 Console), how
+     * round its theme's corners are (1: as drawn), the theme's colours by their tokens' names, and the picture of the
+     * game's own disc. */
+    struct EcamLook
+    {
+        int design = 0;
+        float corners = 1;
+        std::map<std::string, Color> colours;
+        std::string media;
+    };
+    void set_ecam_look(EcamLook look) { ecam_look_ = std::move(look); }
+#ifdef PORPOISE_UI_PREVIEW
+    bool preview_ecam_category(bool buttons); /* Buttons, or Achievements, open in the list (tools/ui-preview) */
+    void preview_ecam_quit();                 /* the focus on the way out */
+#endif
     void set_ecam_quotes(EcamQuotes quotes)
     {
         ecam_quotes_ = std::move(quotes);
@@ -1158,6 +1173,38 @@ private:
     int ec_shown_ = -1; /* the category open in the list, whose rows show */
     float ec_scroll_ = 0, ec_scroll_target_ = 0, ec_ring_[4] = {0, 0, 0, 0};
     double ec_time_ = 0;
+    /* Its designs, as the launcher's layouts (ui_app_ecam_looks.cpp) */
+    EcamLook ecam_look_;
+    Texture *ecam_media_tex_ = nullptr;
+    bool ecam_media_tried_ = false;
+    float ec_turn_ = 0; /* Orbit's dial, in quick actions */
+    bool ec_turned_ = false;
+    static constexpr int kEcTiles = 4;
+    struct EcColours
+    {
+        Color title, copy, faint, accent, accent_ink, row, edge, sheet, foot, wash, bad;
+        bool light = false; /* a light theme's: dark words */
+    };
+    enum class EcDesign { Classic, Orbit, Bands, Disc };
+    enum class EcFocus { Bar, Pill, Tile, Lamp }; /* how a row in focus is drawn */
+    struct EcPlan
+    {
+        float x, w, top, bottom, row_h, pitch; /* the list */
+        EcFocus focus;
+        float help_x, help_y, help_w, hints_x, hints_y, hints_w;
+        float beside_x, beside_y, beside_w, beside_h;
+    };
+    EcColours ec_colours(bool night) const;
+    EcDesign ec_design() const;
+    EcPlan ec_plan(bool beside) const;
+    static const char *ec_tile_name(int which);
+    void ec_tile_icon(int which, float x, float y, Color ink) const;
+    void ec_hold_ring(float x, float y, float radius, Color c) const;
+    void ec_chips(const EcColours &c, float x, float y) const;
+    void ec_disc(const EcColours &c, float cx, float cy, float r, float turn);
+    void ec_draw_orbit(const EcColours &c, float t, double dt);
+    void ec_draw_bands(const EcColours &c, float t);
+    void ec_draw_disc(const EcColours &c, float t, bool leaving);
     /* Its Buttons category (Playtendoh's app/buttons_menu.h): the GameCube button waiting for a press, and the
      * press taken still held */
     int pad_listen_ = -1;
@@ -1166,7 +1213,7 @@ private:
     void pad_capture();
     void pad_assign(int gc, int control);
     void pad_reset();
-    void draw_pad_beside(const Settings &p, int focused_control, bool listening, Color accent);
+    void draw_pad_beside(const Settings &p, int focused_control, bool listening, const EcColours &c, const EcPlan &plan);
     bool searching_ = false;
     std::vector<std::string> version_tags_, version_labels_;
     std::vector<std::size_t> version_sizes_;

@@ -2204,5 +2204,19 @@
  "Dual Core in Step (Sync GPU)": "Dwa rdzenie zsynchronizowane (Sync GPU)",
  "Sapphire glass in a grid room, the boxes in a cover flow, the tabs along the top.": "Szafirowe szkło w pokoju z siatki, pudełka w karuzeli okładek, karty na górze.",
  "Liquid glass lit by the colors of the game you're on, your games as real cases. Triangle opens the menu from anywhere.": "Płynne szkło oświetlone kolorami gry, na której jesteś, twoje gry jako prawdziwe pudełka. Trójkąt otwiera menu z dowolnego miejsca.",
- "Porpoise Legacy": "Porpoise Legacy"
+ "Porpoise Legacy": "Porpoise Legacy",
+ "Turn the dial": "Obróć tarczę",
+ "Quit to the library": "Wyjdź do biblioteki",
+ "Hold": "Przytrzymaj",
+ "Back to the game": "Wróć do gry",
+ "Controller test": "Test kontrolera",
+ "Not set": "Nieustawiony",
+ "Press a button": "Naciśnij przycisk",
+ "Reset to defaults": "Przywróć domyślne",
+ "This player's DualSense input, live.": "Wszystko, co wysyła DualSense tego gracza, na żywo.",
+ "Press Cross, then the DualSense button to use. If another button already uses it, the two swap.": "Krzyżyk, a potem przycisk DualSense dla niego. Jeśli inny przycisk już go miał, oba się zamienią.",
+ "No button pressed. Nothing changed.": "Nie naciśnięto żadnego przycisku, więc zostaje jak było.",
+ "Touchpad click": "Kliknięcie panelu dotykowego",
+ "Earned": "Zdobyte",
+ "Choose the DualSense button for each button.": "Który przycisk DualSense naciska każdy przycisk."
 }

@@ -1801,5 +1801,19 @@
   "Port 2": "Port 2",
   "Port 3": "Port 3",
   "Port 4": "Port 4",
-  "The GameCube controller port your controller is in. For the few games that want it in another port for a moment (Metal Gear Solid: The Twin Snakes); change it from the in-game menu while playing. GameCube games only.": "Den GameCube-kontrollport som din handkontroll använder. Några få spel, till exempel Metal Gear Solid: The Twin Snakes, behöver tillfälligt en annan port. Ändra det via spelmenyn medan du spelar. Gäller bara GameCube-spel."
+  "The GameCube controller port your controller is in. For the few games that want it in another port for a moment (Metal Gear Solid: The Twin Snakes); change it from the in-game menu while playing. GameCube games only.": "Den GameCube-kontrollport som din handkontroll använder. Några få spel, till exempel Metal Gear Solid: The Twin Snakes, behöver tillfälligt en annan port. Ändra det via spelmenyn medan du spelar. Gäller bara GameCube-spel.",
+  "Turn the dial": "Vrid ratten",
+  "Quit to the library": "Avsluta till biblioteket",
+  "Hold": "Håll",
+  "Back to the game": "Tillbaka till spelet",
+  "Controller test": "Handkontrollstest",
+  "Not set": "Inte inställd",
+  "Press a button": "Tryck på en knapp",
+  "Reset to defaults": "Återställ standard",
+  "This player's DualSense input, live.": "Allt som den här spelarens DualSense skickar, live.",
+  "Press Cross, then the DualSense button to use. If another button already uses it, the two swap.": "Kryss, sedan DualSense-knappen för den. Hade en annan knapp den redan byter de två plats.",
+  "No button pressed. Nothing changed.": "Ingen knapp trycktes, så den är som förut.",
+  "Touchpad click": "Pekplattans klick",
+  "Earned": "Upplåst",
+  "Choose the DualSense button for each button.": "Vilken DualSense-knapp som trycker på varje knapp."
 }

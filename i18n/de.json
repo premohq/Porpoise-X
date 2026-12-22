@@ -2396,5 +2396,19 @@
  "Clear List": "Liste leeren",
  "Press the SYNC button on top of the controller.": "Drück die SYNC-Taste oben am Controller.",
  "The Switch 2's GameCube controller without its cable: plug a USB Bluetooth adapter into the PS5 (TP-Link UB600 or another with a Realtek RTL8761B/C). It's found by itself and given its firmware. Then press the SYNC button on top of the controller: it connects and plays as by cable. The PS5's own Bluetooth isn't used.": "Der GameCube-Controller der Switch 2 ohne Kabel: Steck einen USB-Bluetooth-Adapter an die PS5 (TP-Link UB600 oder einen anderen mit Realtek RTL8761B/C). Er wird von selbst gefunden und bekommt seine Firmware. Drück dann die SYNC-Taste oben am Controller: Er verbindet sich und spielt wie mit Kabel. Das eigene Bluetooth der PS5 wird nicht benutzt.",
- "A USB Bluetooth adapter for the Switch 2's GameCube controller without its cable: press the SYNC button on top of the controller. Cross opens its details.": "Ein USB-Bluetooth-Adapter für den GameCube-Controller der Switch 2 ohne Kabel: Drück die SYNC-Taste oben am Controller. Kreuz öffnet die Details."
+ "A USB Bluetooth adapter for the Switch 2's GameCube controller without its cable: press the SYNC button on top of the controller. Cross opens its details.": "Ein USB-Bluetooth-Adapter für den GameCube-Controller der Switch 2 ohne Kabel: Drück die SYNC-Taste oben am Controller. Kreuz öffnet die Details.",
+ "Turn the dial": "Scheibe drehen",
+ "Quit to the library": "Zur Bibliothek",
+ "Hold": "Halten",
+ "Back to the game": "Zurück zum Spiel",
+ "Controller test": "Controller-Test",
+ "Not set": "Nicht belegt",
+ "Press a button": "Drück eine Taste",
+ "Reset to defaults": "Auf Standard zurücksetzen",
+ "This player's DualSense input, live.": "Alles, was der DualSense dieses Spielers sendet, live.",
+ "Press Cross, then the DualSense button to use. If another button already uses it, the two swap.": "Kreuz, dann die DualSense-Taste dafür. Hatte eine andere Taste diese schon, tauschen die beiden.",
+ "No button pressed. Nothing changed.": "Keine Taste wurde gedrückt, es bleibt also, wie es war.",
+ "Touchpad click": "Touchpad-Klick",
+ "Earned": "Erhalten",
+ "Choose the DualSense button for each button.": "Welche DualSense-Taste welche Taste drückt."
 }

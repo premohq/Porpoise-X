@@ -2204,5 +2204,19 @@
  "Dual Core in Step (Sync GPU)": "同期デュアルコア（Sync GPU）",
  "Sapphire glass in a grid room, the boxes in a cover flow, the tabs along the top.": "グリッドの部屋にサファイアのガラス。パッケージはカバーフローで、タブは上に並びます。",
  "Liquid glass lit by the colors of the game you're on, your games as real cases. Triangle opens the menu from anywhere.": "選んでいるゲームの色に照らされたリキッドグラス。ゲームは本物のパッケージのように並びます。△でどこからでもメニューを開けます。",
- "Porpoise Legacy": "Porpoise Legacy"
+ "Porpoise Legacy": "Porpoise Legacy",
+ "Turn the dial": "ダイヤルを回す",
+ "Quit to the library": "ライブラリーに戻る",
+ "Hold": "長押し",
+ "Back to the game": "ゲームに戻る",
+ "Controller test": "コントローラーテスト",
+ "Not set": "未設定",
+ "Press a button": "ボタンを押す",
+ "Reset to defaults": "デフォルトに戻す",
+ "This player's DualSense input, live.": "このプレイヤーのDualSenseが送っている入力を、そのまま表示します。",
+ "Press Cross, then the DualSense button to use. If another button already uses it, the two swap.": "×ボタンを押してから、割り当てるDualSenseのボタンを押します。ほかのボタンに割り当て済みの場合は入れ替わります。",
+ "No button pressed. Nothing changed.": "ボタンが押されなかったため、そのままです。",
+ "Touchpad click": "タッチパッドボタン",
+ "Earned": "解除済み",
+ "Choose the DualSense button for each button.": "各ボタンを、DualSenseのどのボタンで押すか。"
 }
