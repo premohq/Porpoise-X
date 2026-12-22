@@ -118,6 +118,7 @@ void output_check_stop() {}
 #include <unistd.h>
 
 #include "porpoise_notify.hpp"
+#include "title_threads.hpp"
 
 extern "C"
 {
@@ -155,7 +156,7 @@ const double g_t0 = now();
 /* (usleep, not sleep: this title imports usleep already) */
 void nap(int seconds)
 {
-    for (int i = 0; i < seconds * 10; ++i)
+    for (int i = 0; i < seconds * 10 && !g_title_ending; ++i)
         usleep(100000);
 }
 
@@ -605,7 +606,7 @@ void *hid_main(void *)
         sceSysmoduleLoadModuleInternal(0x8000001e), sceMbusInit());
     std::string last_table;
     double next_scan_log = 0;
-    for (;;)
+    while (!g_title_ending)
     {
         const int fd = ::open("/dev/hid", O_RDONLY);
         if (fd < 0)
@@ -679,7 +680,7 @@ void *hid_main(void *)
         int check_way = 0, check_phase = 0;
         double check_at = 0;
         float peak = 0;
-        for (;;)
+        while (!g_title_ending)
         {
             const int n = read_reports(fd, hid, buf, &flag);
             const double t = now();
@@ -1026,7 +1027,7 @@ void *eye_main(void *)
 {
     bool told_missing = false;
     int failures = 0;
-    for (;;)
+    while (!g_title_ending)
     {
         if (!g_eye_on.load(std::memory_order_relaxed))
         {
@@ -1065,7 +1066,7 @@ void *eye_main(void *)
         bool told_video = false;
         static std::uint8_t rgb[kPicW * kPicH * 3];
         auto tell = [&](char c) { (void)send(fd, &c, 1, 0); };
-        for (;;)
+        while (!g_title_ending)
         {
             if (!g_eye_on.load(std::memory_order_relaxed))
                 break; /* turned off: the helper ends with its connection */

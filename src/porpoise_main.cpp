@@ -55,6 +55,9 @@
 #ifdef PORPOISE_DESKTOP
 #include "porpoise_platform.hpp"
 #endif
+#ifdef PORPOISE_CORE
+#include "playtendoh_core.h"
+#endif
 #include "porpoise_speaker.hpp"
 #include "porpoise_banner.hpp"
 #include "porpoise_covers.hpp"
@@ -66,6 +69,7 @@
 #include "porpoise_ns2gc.hpp"
 #include "porpoise_bt.hpp"
 #include "porpoise_usbhid.hpp"
+#include "porpoise_notify.hpp"
 #include "porpoise_pad.hpp"
 #include "porpoise_move.hpp"
 #include "porpoise_ra.hpp"
@@ -396,7 +400,7 @@ void *log_flusher(void *)
     return nullptr;
 }
 
-void start_log_flusher()
+[[maybe_unused]] void start_log_flusher()
 {
     pthread_t thread;
     if (create_title_thread(&thread, log_flusher, nullptr) == 0)
@@ -434,7 +438,41 @@ void close_usb()
     ps5::debug::mark_value("main: USB devices closed", closed && gc_closed ? 1 : 0);
 }
 
-[[noreturn]] void leave(int status)
+#ifdef PORPOISE_CORE
+/* Playtendoh's core file (playtendoh_core.h): leaving is main's return, with everything Porpoise opened
+ * closed and its threads told to end, as the process and its driver go on. Every call to leave() is a
+ * return, or the last thing before one (g_left). */
+const PlaytendohHost *g_host = nullptr;
+int g_left = -1;
+#define PORPOISE_NO_RETURN
+
+int leave(int status)
+{
+    ps5::debug::mark_value("main: back to Playtendoh, status", status);
+    g_left = status;
+    g_title_ending = true;
+    close_usb();
+    porpoise::covers::stop();
+    porpoise::banner::stop();
+    porpoise::ui::Gfx::stop_loading();
+    if (g_gfx.ready())
+        g_gfx.shutdown();
+    porpoise::vk::close_display();
+    porpoise::vk::restore_output(); /* (once nothing presents on it: Playtendoh's launcher is next) */
+    porpoise::speaker::close_ports();
+    porpoise::audio::close();
+    porpoise::pad::close();
+    porpoise::notify::stop();
+    std::fflush(stderr);
+    return status;
+}
+
+int restart_porpoise() { return leave(0); }
+#else
+constexpr int g_left = -1; /* leave() ends the process */
+#define PORPOISE_NO_RETURN [[noreturn]]
+
+[[noreturn]] int leave(int status)
 {
     const char* ecam_destination = ecam_bridge::ReturnProgram();
     ps5::debug::mark_value("main: leaving through the shell, status", status);
@@ -453,7 +491,7 @@ void close_usb()
 /* Closes Porpoise and opens it again (a setting that takes effect at the
  * start). Where the shell won't load Porpoise's own executable again,
  * Porpoise just closes and the player opens it. */
-[[noreturn]] void restart_porpoise()
+[[noreturn]] int restart_porpoise()
 {
     if (ecam_bridge::request.valid) leave(0);
     ps5::debug::mark("main: restarting");
@@ -469,6 +507,7 @@ void close_usb()
     for (;;)
         usleep(100000);
 }
+#endif
 
 long long now_ns()
 {
@@ -512,7 +551,11 @@ bool start_gfx()
     init.queue_mutex = c.queue_mutex;
     init.asset_dir = PORPOISE_APP "/assets";
     if (ecam_bridge::request.valid)
+#ifdef PORPOISE_CORE
+        init.ui_font_dir = PORPOISE_APP "/../../assets/ui/fonts"; /* (Playtendoh's folder may not be /app0) */
+#else
         init.ui_font_dir = "/app0/assets/ui/fonts";
+#endif
     init.cjk_font = porpoise::ui::cjk_font(); /* the menus' language is set by now */
     init.cjk_also = porpoise::ui::language_names();
     if (!g_data.empty())
@@ -830,8 +873,8 @@ std::string install_dir()
         same = stat(PORPOISE_APP "/eboot.bin", &a) == 0 && stat((home + "/eboot.bin").c_str(), &b) == 0 &&
                a.st_size == b.st_size && a.st_mtime == b.st_mtime;
     }
-    ps5::debug::mark(("main: the update goes to " + (same ? home : std::string(PORPOISE_APP))).c_str());
-    return same ? home : PORPOISE_APP;
+    ps5::debug::mark(("main: the update goes to " + (same ? home : std::string(PORPOISE_APP ""))).c_str());
+    return same ? home : PORPOISE_APP "";
 }
 
 bool g_covers_again = false; /* a request came while a run was going: ask again once it ends */
@@ -2207,7 +2250,7 @@ void draw_mover(double hz)
 }
 
 /* Porpoise's folder changed: a note, then Porpoise closes so it opens from there. */
-[[noreturn]] void close_for_folder(const std::string &title, double hz)
+PORPOISE_NO_RETURN void close_for_folder(const std::string &title, double hz)
 {
     for (int frame = 0; frame < int(hz * 2.5); ++frame)
     {
@@ -2850,7 +2893,17 @@ void launch_frame(bool core_frame, double fps, void *)
         /* Playtendoh's loading screen over the game's first black frames, then out of the way */
         constexpr double kHold = 0.8, kFade = 0.1;
         if (launch_first_picture < 0)
+        {
             launch_first_picture = g_time;
+            static bool told = false;
+            if (!std::exchange(told, true))
+            {
+                ps5_memory_report("first picture", 0, 0); /* what is left beside this game */
+#ifdef PORPOISE_CORE
+                g_host->first_picture();
+#endif
+            }
+        }
         const double since = g_time - launch_first_picture;
         if (since < kHold + kFade)
         {
@@ -3089,7 +3142,11 @@ void mark_start(const char *what)
 
 /* argc and argv: a forwarder's --rom and --exit-after-game (porpoise_forward.hpp;
  * on the PS5, app_crt passes the launch arguments). */
+#ifdef PORPOISE_CORE
+static int porpoise_main(int argc, char **argv)
+#else
 int main(int argc, char **argv)
+#endif
 {
     ecam_bridge::Init(argc, argv, "porpoise");
 #ifdef PORPOISE_DESKTOP
@@ -3103,6 +3160,10 @@ int main(int argc, char **argv)
      * straight away once the library is read, with no logo or menus first. */
     porpoise::forward::Args forwarded = porpoise::forward::parse(argc, argv);
     if (ecam_bridge::request.valid && !ecam_bridge::request.library) { forwarded.rom = ecam_bridge::request.rom; forwarded.exit_after_game = true; }
+#ifdef PORPOISE_CORE
+    /* The process is Playtendoh's: freed already, with its own log, crash report and threads. */
+    g_freed = porpoise::jailbreak::data_reachable() || porpoise::jailbreak::data_visible() ? 1 : 0;
+#else
     /* Before any thread is started: clone this process's credential, so a Lapy
      * owned-root daemon will free it later (choose_data_dir -> jailbreak). */
     porpoise::jailbreak::prepare();
@@ -3126,6 +3187,7 @@ int main(int argc, char **argv)
         std::setvbuf(stderr, stderr_buffer, _IOFBF, sizeof stderr_buffer);
         start_log_flusher();
     }
+#endif
     std::set_terminate(on_terminate);
     ps5::debug::mark(PS5_RETROARCH_BUILD_ID);
     if (!g_jailbreak_closed.empty())
@@ -3147,12 +3209,16 @@ int main(int argc, char **argv)
         }
     }
 #endif
+#ifndef PORPOISE_CORE /* (it counts what the title's own allocator hands out) */
     ps5::memory::init(PORPOISE_APP "/memory-diagnostics.log", PS5_RETROARCH_BUILD_ID);
+#endif
     ps5_vulkan_profile_init();
-    ps5_crash_report_install();
     ps5_memory_report("startup", 0, 0);
+#ifndef PORPOISE_CORE /* (Playtendoh's own, and its factory starts these threads too) */
+    ps5_crash_report_install();
     ps5_core_threads_start();
     ps5_sampler_start();
+#endif
     {
         /* Which processors Porpoise may run on (the sampler says which each
          * thread did), for the trace. */
@@ -3165,11 +3231,13 @@ int main(int argc, char **argv)
         ps5::debug::mark(line);
     }
 
+#ifndef PORPOISE_CORE /* (Playtendoh's own folder: nothing of the player's goes there) */
     mkdir(PORPOISE_APP "/content", 0777);
     mkdir(PORPOISE_APP "/savefiles", 0777);
     mkdir(PORPOISE_APP "/system", 0777);
     mkdir(PORPOISE_APP "/porpoise", 0777);
     mkdir(PORPOISE_APP "/porpoise/covers", 0777);
+#endif
 
 #ifndef PORPOISE_DESKTOP
     {
@@ -3189,6 +3257,7 @@ int main(int argc, char **argv)
          * checks 120 Hz by timing a bare refresh, which under the PS5's VRR
          * takes the TV's slowest (48 Hz), and put 60 Hz back - with VRR on,
          * the TV never got 120. */
+#ifndef PORPOISE_CORE /* (Playtendoh has the driver open the output at 59.94 Hz for it) */
         const char *const driver_param = PORPOISE_APP "/porpoise/videoout-param.json";
         if (std::FILE *f = std::fopen(driver_param, "w"))
         {
@@ -3196,6 +3265,7 @@ int main(int argc, char **argv)
             std::fclose(f);
         }
         setenv("PS5_VIDEOOUT_PARAM_JSON", driver_param, 1);
+#endif
         porpoise::vk::set_own_high_rate(true);
         ps5::debug::mark(std::strncmp(mode, "vrr", 3) == 0 ? "main: Refresh Rate: VRR" : "main: Refresh Rate: fixed 120 Hz");
     }
@@ -3203,7 +3273,7 @@ int main(int argc, char **argv)
     if (!porpoise::vk::open_display())
     {
         ps5::debug::mark("main: no display; nothing can be shown");
-        leave(1);
+        return leave(1);
     }
     mark_start("start: display open, ms");
     /* The console's splash stays up while Porpoise gets ready; it goes
@@ -3251,7 +3321,9 @@ int main(int argc, char **argv)
     apply_settings();
     /* Performance report on, but its file was only made now (a fresh copy of
      * Porpoise): the sampler starts here instead of at the next start. */
+#ifndef PORPOISE_CORE
     ps5_sampler_start();
+#endif
     {
         /* The menus speak the PS5's language unless Settings says otherwise. */
         int language = 1;
@@ -3276,7 +3348,7 @@ int main(int argc, char **argv)
     if (!device_open || !start_gfx())
     {
         sceSystemServiceHideSplashScreen();
-        leave(1);
+        return leave(1);
     }
     mark_start("start: renderer ready, ms");
     porpoise::vk::set_overlay(overlay, nullptr);
@@ -3381,7 +3453,7 @@ int main(int argc, char **argv)
                           (forwarded_game ? ": found" : ": not found"))
                              .c_str());
     }
-    if (ecam_bridge::request.valid && !ecam_bridge::request.library && !forwarded_game) leave(2);
+    if (ecam_bridge::request.valid && !ecam_bridge::request.library && !forwarded_game) return leave(2);
     g_app.init(&g_gfx, &g_library, &g_settings, g_settings_path, g_options_path, g_saves_path);
     g_app.set_sys_dir(PORPOISE_APP "/system/dolphin-emu/Sys");
     porpoise::ui::widescreen::set_dir(PORPOISE_APP "/assets/widescreen");
@@ -3581,7 +3653,7 @@ int main(int argc, char **argv)
             const porpoise::pad::State &pad = porpoise::pad::poll();
 #ifdef PORPOISE_DESKTOP
             if (porpoise::platform::quit_requested())
-                leave(0); /* the window was closed */
+                return leave(0); /* the window was closed */
 #endif
             porpoise::ui::Input in;
             in.held = pad.buttons;
@@ -3711,11 +3783,11 @@ int main(int argc, char **argv)
                 porpoise::jailbreak::forget_closed();
             }
             if (action == porpoise::ui::App::Action::Restart)
-                restart_porpoise(); /* settings that take effect at the start */
+                return restart_porpoise(); /* settings that take effect at the start */
             if (action == porpoise::ui::App::Action::RetryJailbreak)
             {
                 porpoise::jailbreak::forget_closed();
-                restart_porpoise();
+                return restart_porpoise();
             }
 #endif
             if (action == porpoise::ui::App::Action::Reinitialize)
@@ -3763,6 +3835,8 @@ int main(int argc, char **argv)
                 move_data(g_app.move_target(), hz);
             if (action == porpoise::ui::App::Action::UseFolder && !g_app.move_target().empty())
                 use_data(g_app.move_target(), hz);
+            if (g_left >= 0)
+                return g_left;
             /* Started by PS5-ECAM, no updates of Porpoise's (read_latest_release): its Settings has no row for one. */
             if (action == porpoise::ui::App::Action::CheckUpdate && !ecam_bridge::request.valid)
             {
@@ -3788,12 +3862,12 @@ int main(int argc, char **argv)
             if (action == porpoise::ui::App::Action::BackToPlaytendoh)
             {
                 ps5::debug::mark("main: back to Playtendoh from Porpoise's menus");
-                leave(0);
+                return leave(0);
             }
             if (action == porpoise::ui::App::Action::Quit)
             {
                 ps5::debug::mark("main: closing after the update");
-                leave(0);
+                return leave(0);
             }
             if (action == porpoise::ui::App::Action::Launch && g_app.launch_game())
             {
@@ -4322,16 +4396,16 @@ int main(int argc, char **argv)
         porpoise::shots::forget(); /* and a screenshot */
         g_playing = nullptr;
         g_menu_open = false;
-        if (ecam_bridge::request.valid && exit == porpoise::core::Exit::Failed) leave(2);
+        if (ecam_bridge::request.valid && exit == porpoise::core::Exit::Failed) return leave(2);
         if (exit == porpoise::core::Exit::Home)
-            leave(0);
+            return leave(0);
         /* --exit-after-game: the forwarded game ended normally, so back to the
          * home screen; one that didn't start says why in the library. */
         if (std::exchange(forwarded_session, false) && forwarded.exit_after_game &&
             exit == porpoise::core::Exit::Library)
         {
             ps5::debug::mark("main: the forwarded game ended; closing (--exit-after-game)");
-            leave(0);
+            return leave(0);
         }
 
         /* Back to the library: Porpoise's own device again (a game that
@@ -4339,7 +4413,7 @@ int main(int argc, char **argv)
         if (!g_gfx.ready())
         {
             if (!porpoise::vk::open_device(nullptr) || !start_gfx())
-                leave(exit == porpoise::core::Exit::Failed ? 2 : 1);
+                return leave(exit == porpoise::core::Exit::Failed ? 2 : 1);
         }
         porpoise::vk::set_overlay(overlay, nullptr);
         porpoise::audio::flush();
@@ -4394,10 +4468,44 @@ int main(int argc, char **argv)
     }
 }
 
+#ifdef PORPOISE_CORE
+/* ---- playtendoh_core.h ------------------------------------------------------------------------------ */
+
+#define PLAYTENDOH_EXPORT extern "C" __attribute__((visibility("default")))
+
+/* src/core_loader_ps5.cpp: Dolphin loaded, or about to go (size 0). */
+extern "C" void porpoise_core_module(const char *name, std::uintptr_t base, std::size_t size)
+{
+    if (g_host && g_host->module)
+        g_host->module(name, base, size);
+}
+
+PLAYTENDOH_EXPORT int playtendoh_core_version(void) { return PLAYTENDOH_CORE_VERSION; }
+
+PLAYTENDOH_EXPORT int playtendoh_core_run(const PlaytendohHost *host, int argc, char **argv)
+{
+    if (!host || host->version != PLAYTENDOH_CORE_VERSION)
+        return 1;
+    g_host = host;
+    g_host->log(PS5_RETROARCH_BUILD_ID);
+    porpoise::vk::set_videoout_source(g_host->video_out);
+    const int status = porpoise_main(argc, argv);
+    g_host = nullptr;
+    return status;
+}
+
+PLAYTENDOH_EXPORT const char *playtendoh_core_error(void)
+{
+    static std::string why;
+    why = porpoise::core::last_failure_reason();
+    return why.c_str();
+}
+#else
 /* The SDK's _start calls this when main returns. Leaving through the shell is
  * what returns to the home screen; kernel exit(0) raises SIGSYS for an app. */
 extern "C" void catchReturnFromMain(int status)
 {
     leave(status);
 }
+#endif
 

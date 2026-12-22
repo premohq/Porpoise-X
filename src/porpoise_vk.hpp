@@ -46,6 +46,13 @@ double last_present_wait_ms();
 bool vblank_ready();
 /* The display's VideoOut handle, from the driver's sceVideoOutOpen (V-Sync). */
 void note_videoout(int handle);
+/* That, and the output's high refresh rate where it's asked for (set_own_high_rate). */
+void took_videoout(int handle);
+#ifdef PORPOISE_CORE
+/* Playtendoh's core file: who knows the output its driver has open (playtendoh_core.h), as the driver's own
+ * sceVideoOutOpen call isn't Porpoise's to catch there. */
+void set_videoout_source(int (*source)());
+#endif
 bool wait_vblank();
 
 /* Settings > Video > Refresh Rate: VRR. Porpoise itself puts the output at
@@ -146,6 +153,9 @@ std::uint64_t generated_total();
 
 /* Tear down the device (and its swapchain) so another can take the display. */
 void close_device();
+/* The device, the surface and the instance: Playtendoh's core file, whose process goes on and opens the
+ * display itself next. open_display() starts again from nothing. */
+void close_display();
 
 void close();
 } // namespace porpoise::vk

@@ -31,10 +31,10 @@
 #include "porpoise_usbhid.hpp"
 #if !defined(PORPOISE_DESKTOP)
 #include "porpoise_hidapi.h"
+#include "title_threads.hpp"
 #endif
 #if !defined(PORPOISE_DESKTOP) && !defined(PORPOISE_USBHID_HOST_TEST)
 #include "porpoise_paths.hpp"
-#include "title_threads.hpp"
 #endif
 
 namespace porpoise::dolphinbar
@@ -1777,7 +1777,12 @@ void start_stuck_watch()
             std::vector<std::string> said;
             for (;;)
             {
-                std::this_thread::sleep_for(std::chrono::seconds(1));
+                for (int tenth = 0; tenth < 10; ++tenth)
+                {
+                    if (g_title_ending)
+                        return;
+                    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+                }
                 std::vector<std::string> now_stuck;
                 for (const std::string &line : porpoise::usbhid::stuck_calls(2000))
                 {

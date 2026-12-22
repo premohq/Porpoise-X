@@ -1631,9 +1631,15 @@ bool open()
         ps5::debug::mark("pad: no initial user; no pad this run");
         return false;
     }
-    if (scePadInit() < 0)
+    const std::int32_t started = scePadInit();
+#ifdef PORPOISE_CORE
+    const bool pads = true; /* Playtendoh's process has started libScePad already, and may be told so */
+#else
+    const bool pads = started >= 0;
+#endif
+    if (!pads)
     {
-        ps5::debug::mark("pad: scePadInit failed");
+        ps5::debug::mark_value("pad: scePadInit failed", started);
         return false;
     }
     std::lock_guard<std::recursive_mutex> lock(g_lock);

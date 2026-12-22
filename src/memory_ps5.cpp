@@ -10,6 +10,54 @@
 #include "memory_diagnostics.hpp"
 #include "menu_memory.h"
 
+#ifdef PORPOISE_CORE
+/* Playtendoh's core file (playtendoh_core.h): the heap is the app's, in direct memory already, and Porpoise's
+ * own calls reach it by name. Dolphin's reach it through these, the names its imports are bound to
+ * (tools/core-imports.py), which keep what they do below: operator new traps rather than returns null. */
+#include <cstdlib>
+
+extern "C" void *ps5_core_malloc(size_t size) { return std::malloc(size); }
+extern "C" void *ps5_core_calloc(size_t count, size_t size) { return std::calloc(count, size); }
+extern "C" void *ps5_core_realloc(void *pointer, size_t size) { return std::realloc(pointer, size); }
+extern "C" int ps5_core_posix_memalign(void **out, size_t alignment, size_t size)
+{
+    return posix_memalign(out, alignment, size);
+}
+extern "C" void *ps5_core_aligned_alloc(size_t alignment, size_t size)
+{
+    void *p = nullptr;
+    return posix_memalign(&p, alignment < sizeof(void *) ? sizeof(void *) : alignment, size) == 0 ? p : nullptr;
+}
+extern "C" char *ps5_core_strdup(const char *text)
+{
+    const size_t bytes = std::strlen(text) + 1;
+    char *copy = static_cast<char *>(std::malloc(bytes));
+    if (copy)
+        std::memcpy(copy, text, bytes);
+    return copy;
+}
+extern "C" void *ps5_core_new(size_t size)
+{
+    if (void *p = std::malloc(size ? size : 1))
+        return p;
+    __builtin_trap();
+}
+extern "C" void *ps5_core_new_nothrow(size_t size, const void *)
+{
+    return std::malloc(size ? size : 1);
+}
+extern "C" void *ps5_core_new_aligned(size_t size, size_t alignment)
+{
+    if (void *p = ps5_core_aligned_alloc(alignment, size ? size : 1))
+        return p;
+    __builtin_trap();
+}
+extern "C" void *ps5_core_new_aligned_nothrow(size_t size, size_t alignment, const void *)
+{
+    return ps5_core_aligned_alloc(alignment, size ? size : 1);
+}
+#else
+
 extern "C"
 {
     void *__real_malloc(size_t);
@@ -455,3 +503,4 @@ extern "C" void *ps5_core_new_aligned_nothrow(size_t size, size_t alignment, con
 {
     return overflow_memalign(alignment, size ? size : 1);
 }
+#endif /* PORPOISE_CORE */

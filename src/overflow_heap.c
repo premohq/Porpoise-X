@@ -24,6 +24,7 @@
  * platform heap owns it, which is how free and realloc route it back.
  */
 
+#ifndef PORPOISE_CORE /* Playtendoh's core file: the heap is the app's (memory_ps5.cpp) */
 #include <ps5platform/heap.h>
 
 #include <stddef.h>
@@ -62,3 +63,4 @@ void ps5_overflow_free(void *pointer)
 {
     ps5_heap_free(pointer);
 }
+#endif

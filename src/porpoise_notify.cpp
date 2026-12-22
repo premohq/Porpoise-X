@@ -78,7 +78,7 @@ struct Shared
     std::mutex lock;
     std::condition_variable wake, idle;
     std::deque<Toast> queue;
-    bool started = false, sending = false;
+    bool started = false, sending = false, stopping = false;
     std::chrono::steady_clock::time_point hold_until{};
 };
 Shared &S()
@@ -307,7 +307,9 @@ void *worker(void *)
             std::unique_lock<std::mutex> lock(s.lock);
             s.sending = false;
             s.idle.notify_all();
-            s.wake.wait(lock, [&s] { return !s.queue.empty(); });
+            s.wake.wait(lock, [&s] { return s.stopping || !s.queue.empty(); });
+            if (s.queue.empty())
+                return nullptr;
             t = std::move(s.queue.front());
             s.queue.pop_front();
             s.sending = true;
@@ -319,7 +321,11 @@ void *worker(void *)
             if (last_rich.time_since_epoch().count() != 0 && last_rich + kGap > when)
                 when = last_rich + kGap;
             if (when > std::chrono::steady_clock::now())
-                std::this_thread::sleep_until(when);
+            {
+                /* (woken early only by stop(): the toast goes at once then) */
+                std::unique_lock<std::mutex> lock(s.lock);
+                s.wake.wait_until(lock, when, [&s] { return s.stopping; });
+            }
         }
         send(t);
         if (t.rich)
@@ -346,7 +352,7 @@ void queue(Toast t)
 {
     Shared &s = S();
     std::lock_guard<std::mutex> lock(s.lock);
-    if (!start_worker(s))
+    if (s.stopping || !start_worker(s))
         return;
     if (s.queue.size() >= kMaxQueued)
         return;
@@ -394,5 +400,13 @@ void flush(int max_ms)
     Shared &s = S();
     std::unique_lock<std::mutex> lock(s.lock);
     s.idle.wait_for(lock, std::chrono::milliseconds(max_ms), [&s] { return s.queue.empty() && !s.sending; });
+}
+
+void stop()
+{
+    Shared &s = S();
+    std::lock_guard<std::mutex> lock(s.lock);
+    s.stopping = true;
+    s.wake.notify_all();
 }
 } // namespace porpoise::notify

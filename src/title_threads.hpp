@@ -26,6 +26,10 @@ constexpr std::size_t kTitleThreadStack = 256u * 1024u;
 inline std::atomic<unsigned long long> g_title_thread_cpus{0};
 inline int (*g_title_thread_pin)(pthread_t, std::size_t, const void *) = nullptr;
 
+/* Playtendoh's core file (playtendoh_core.h): Porpoise ends while the process goes on, so a thread that
+ * otherwise runs for as long as the title looks here each time it wakes, and ends. */
+inline std::atomic<bool> g_title_ending{false};
+
 /* pthread_create with the title's stack size; falls back to the default when
  * the attribute object cannot be made. */
 inline int create_title_thread(pthread_t *thread, void *(*start)(void *), void *argument)

@@ -70,4 +70,6 @@ bool take_jingle(const std::string &id, std::vector<std::int16_t> &pcm);
 bool known_none(const std::string &id);
 /* Pauses the workers (a game is starting) or lets them go on. */
 void pause(bool paused);
+/* The workers end, for good (Playtendoh's core file, whose process goes on). */
+void stop();
 } // namespace porpoise::banner

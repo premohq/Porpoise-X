@@ -207,6 +207,8 @@ public:
      * then the texture (the caller's, as from texture_file). A couple become
      * textures each frame; their pixels go in with the frame's own commands. */
     Texture *texture_file_async(const std::string &path, bool *pending, int max_side = 1024);
+    /* The two workers end, for good (Playtendoh's core file, whose process goes on). */
+    static void stop_loading();
     void set_async_loads(bool on) { async_loads_ = on; } /* off: texture_file (the preview tool) */
     void free_texture(Texture *texture);
     /* A texture whose pixels change often (a banner playing): stream_update()

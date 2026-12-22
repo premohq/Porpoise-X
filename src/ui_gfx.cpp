@@ -212,7 +212,7 @@ struct Loader
     std::unordered_map<std::string, Load> loads;
     std::vector<std::string> queue; /* the newest last, taken first */
     std::atomic<std::uint64_t> frame{0};
-    bool started = false;
+    bool started = false, stopping = false;
 };
 
 Loader &loader()
@@ -232,7 +232,9 @@ void *load_work(void *)
         int max_side = 1024;
         {
             std::unique_lock<std::mutex> g(L.lock);
-            L.wake.wait(g, [&] { return !L.queue.empty(); });
+            L.wake.wait(g, [&] { return L.stopping || !L.queue.empty(); });
+            if (L.stopping)
+                return nullptr;
             path = std::move(L.queue.back());
             L.queue.pop_back();
             auto it = L.loads.find(path);
@@ -270,7 +272,7 @@ void *load_work(void *)
 
 void start_loader_locked(Loader &L)
 {
-    if (L.started)
+    if (L.started || L.stopping)
         return;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
@@ -629,6 +631,15 @@ Texture *Gfx::texture_file(const std::string &path, int max_side)
     /* Copied in with the frame's commands: a picture loaded while the menus
      * move (the logo coming back from a game) doesn't stall the GPU. */
     return upload_later(fitted.data(), w, h);
+}
+
+void Gfx::stop_loading()
+{
+    Loader &L = loader();
+    std::lock_guard<std::mutex> g(L.lock);
+    L.stopping = true;
+    L.queue.clear();
+    L.wake.notify_all();
 }
 
 bool Gfx::loading() const

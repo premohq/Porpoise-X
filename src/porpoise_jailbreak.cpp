@@ -83,8 +83,8 @@ bool g_app_before = false; /* /app0 was there before asking the HEN */
 bool g_put_back = false;
 bool g_attempt = false; /* the note below is out: an attempt in flight */
 
-constexpr const char *kAttempt = PORPOISE_APP "/porpoise/.jailbreak-attempt";
-constexpr const char *kStay = PORPOISE_APP "/porpoise/stay-in-sandbox";
+const char *const kAttempt = PORPOISE_APP "/porpoise/.jailbreak-attempt";
+const char *const kStay = PORPOISE_APP "/porpoise/stay-in-sandbox";
 
 /* Written straight to the disk: a close is exactly when it has to survive. */
 void write_note(const char *path, const char *text)

@@ -26,6 +26,11 @@
 #endif
 
 extern "C" void *ps5_core_import(const char *name);
+#ifdef PORPOISE_CORE
+/* Playtendoh's crash report names the core an address is in (porpoise_main.cpp); size 0: it is about to go,
+ * and its thread_local objects in this thread, which goes on, go first. */
+extern "C" void porpoise_core_module(const char *name, uintptr_t base, size_t size);
+#endif
 #ifdef __PROSPERO__
 extern "C" void *ps5_core_malloc(size_t size);
 // The title's unwinder: the payload SDK's libunwind, linked into the title, to
@@ -601,6 +606,9 @@ bool load(Module *m)
             frames_register(m->eh_frame);
         }
     }
+#ifdef PORPOISE_CORE
+    porpoise_core_module(m->path, reinterpret_cast<uintptr_t>(m->base), m->span);
+#endif
     for (size_t i = 0; i < initializer_count; ++i)
         reinterpret_cast<void (*)()>(initializers[i])();
     m->finalizers = finalizers;
@@ -719,6 +727,10 @@ extern "C" int ps5_core_dlclose(void *handle)
                     const timespec settle = {0, 20 * 1000 * 1000};
                     nanosleep(&settle, nullptr);
                 }
+#ifdef PORPOISE_CORE
+                if (live == 0)
+                    porpoise_core_module(m->path, reinterpret_cast<uintptr_t>(m->base), 0);
+#endif
                 for (size_t i = m->finalizer_count; i; --i)
                     reinterpret_cast<void (*)()>(m->finalizers[i - 1])();
                 if (m->finalizer_count)

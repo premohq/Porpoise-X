@@ -163,7 +163,7 @@ void *repair_thread(void *)
 {
     const double start = now_ms();
     RepairCounts counts;
-    repair(PORPOISE_APP, kRepairDepth, counts);
+    repair(PORPOISE_APP "", kRepairDepth, counts);
     char line[160];
     std::snprintf(line, sizeof(line),
                   "permissions: /app0 checked=%u repaired=%u refused=%u in %.1f ms", counts.checked,

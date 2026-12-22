@@ -1752,7 +1752,7 @@ struct Workers
     std::condition_variable wake;
     std::map<std::string, std::unique_ptr<Live>> lives;
     std::string cache_dir = PORPOISE_DATA "/banners", lang = "ENG";
-    bool paused = false;
+    bool paused = false, stopping = false;
     int threads = 0;
 };
 Workers &workers()
@@ -1771,7 +1771,7 @@ void *work(void *)
     Workers &w = workers();
     std::unique_lock<std::mutex> g(w.lock);
     std::vector<u8> pixels;
-    while (true)
+    while (!w.stopping)
     {
         const auto now = Clock::now();
         /* What is no longer on screen stops. */
@@ -1851,11 +1851,12 @@ void *work(void *)
         }
         pick->next = Clock::now() + std::chrono::microseconds(std::int64_t(1e6 / pick->fps));
     }
+    return nullptr;
 }
 
 void start_workers_locked(Workers &w)
 {
-    while (w.threads < 2)
+    while (w.threads < 2 && !w.stopping)
     {
         pthread_attr_t attr;
         pthread_attr_init(&attr);
@@ -1982,6 +1983,15 @@ void pause(bool paused)
                 it = w.lives.erase(it);
         }
     }
+    w.wake.notify_all();
+}
+
+void stop()
+{
+    pause(true);
+    Workers &w = workers();
+    std::lock_guard<std::mutex> g(w.lock);
+    w.stopping = true;
     w.wake.notify_all();
 }
 } // namespace porpoise::banner

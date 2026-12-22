@@ -48,8 +48,10 @@ extern "C" int sceVideoOutGetFlipStatus(int handle, std::uint64_t status[16]);
 /* The link wraps sceVideoOutOpen (tools/build-porpoise.sh, --wrap): the
  * driver's WSI opens the display through here, and Porpoise keeps the handle
  * to wait on its vblank (V-Sync). */
+#ifndef PORPOISE_CORE
 extern "C" int __real_sceVideoOutOpen(int user, int bus, int index, const void *parameter);
 extern "C" int __wrap_sceVideoOutOpen(int user, int bus, int index, const void *parameter);
+#endif
 extern "C" int sceVideoOutWaitVblank(int handle);
 extern "C" int sceVideoOutGetResolutionStatus(int handle, void *status);
 extern "C" int sceVideoOutClose(int handle);
@@ -348,6 +350,9 @@ bool pick_display()
     return true;
 }
 #else
+#ifdef PORPOISE_CORE
+int (*g_videoout_source)() = nullptr;
+#endif
 bool pick_display()
 {
     std::uint32_t count = 0;
@@ -369,6 +374,12 @@ bool pick_display()
     CHECK(vkGetDisplayModePropertiesKHR(s.gpu, display, &mode_count, modes), "modes");
     if (mode_count == 0)
         return false;
+#ifdef PORPOISE_CORE
+    /* The driver has opened the output by now, to answer that. */
+    const int output = g_videoout_source ? g_videoout_source() : -1;
+    if (output >= 0)
+        porpoise::vk::took_videoout(output);
+#endif
 
     /* The size Settings > Video > Output resolution asks for (1080p unless
      * the player chose more: /app0/porpoise/output.txt, written when it
@@ -392,12 +403,18 @@ bool pick_display()
          * Asked through a VideoOut handle of Porpoise's own, closed again
          * before the driver opens the display. */
         std::uint32_t status[64] = {}; /* SceVideoOutResolutionStatus: full width, full height, ... */
+#ifdef PORPOISE_CORE
+        const int handle = output; /* the driver's own, which stays open */
+#else
         const int handle = __real_sceVideoOutOpen(0xff, 0, 0, nullptr);
+#endif
         int got = -1;
         if (handle >= 0)
         {
             got = sceVideoOutGetResolutionStatus(handle, status);
+#ifndef PORPOISE_CORE
             sceVideoOutClose(handle);
+#endif
         }
         char line[128];
         std::snprintf(line, sizeof line, "vk: the console outputs %ux%u (handle %#x, status %#x)", status[0], status[1],
@@ -1408,6 +1425,13 @@ long long mono_ns()
 }
 } // namespace
 
+#ifdef PORPOISE_CORE
+void set_videoout_source(int (*source)())
+{
+    g_videoout_source = source;
+}
+#endif
+
 void set_own_high_rate(bool on)
 {
     g_want_own_hfr.store(on);
@@ -1528,6 +1552,57 @@ bool wait_vblank()
         return true;
     }
     return g_videoout >= 0 && sceVideoOutWaitVblank(g_videoout) == 0;
+}
+
+/* The driver has VideoOut open: the handle for V-Sync, and the high refresh rate put on it. */
+void took_videoout(int handle)
+{
+    note_videoout(handle);
+    /* Refresh Rate: VRR: 119.88 Hz on the fresh handle, before the driver
+     * sets a flip rate or a buffer. The console offers it with the PS5 at
+     * 1440p or 4K on a 120 Hz TV; otherwise the output stays at 59.94. */
+    if (!g_want_own_hfr.load())
+        return;
+    const int offered = sceVideoOutIsOutputSupported(handle, 15, nullptr, nullptr, nullptr);
+    int taken = offered > 0 ? sceVideoOutConfigureOutput(handle, 15, nullptr, nullptr, nullptr) : -1;
+    long long period = 0;
+    if (taken == 0)
+    {
+        /* Taken, but is the TV at it? The median of six refreshes:
+         * 8.3 ms at 120 Hz, VRR's slowest (17.5-26 ms) under VRR; a
+         * TV that stayed at 60 Hz (16.7 ms) gets 59.94 back. */
+        long long gaps[6] = {};
+        bool waited = sceVideoOutWaitVblank(handle) == 0;
+        long long last = mono_ns();
+        for (long long &gap : gaps)
+        {
+            if (!waited || sceVideoOutWaitVblank(handle) != 0)
+            {
+                waited = false;
+                break;
+            }
+            const long long now = mono_ns();
+            gap = now - last;
+            last = now;
+        }
+        if (waited)
+        {
+            std::sort(gaps, gaps + 6);
+            period = (gaps[2] + gaps[3]) / 2;
+        }
+        if (period >= 15000000 && period < 17500000)
+        {
+            sceVideoOutConfigureOutput(handle, 1, nullptr, nullptr, nullptr);
+            taken = -2;
+        }
+    }
+    if (taken == 0)
+        g_own_hfr_handle.store(handle);
+    char line[160];
+    std::snprintf(line, sizeof line, "vk: 119.88 Hz %s (offered %d, configure %#x, a refresh %.2f ms)",
+                  taken == 0 ? "on" : taken == -2 ? "taken but the TV stayed at 60 Hz: 59.94 back" : "not taken",
+                  offered, unsigned(taken), period / 1e6);
+    ps5::debug::mark(line);
 }
 
 void restore_output()
@@ -2143,63 +2218,28 @@ void close()
     if (s.device)
         (void)vkDeviceWaitIdle(s.device);
 }
+
+void close_display()
+{
+    close_device();
+    if (s.surface)
+        vkDestroySurfaceKHR(s.instance, s.surface, nullptr);
+    s.surface = VK_NULL_HANDLE;
+    if (s.instance)
+        vkDestroyInstance(s.instance, nullptr);
+    s.instance = VK_NULL_HANDLE;
+    ps5::debug::mark("vk: display closed");
+}
 } // namespace porpoise::vk
 
-/* The driver's WSI opening VideoOut: the handle is kept for V-Sync. */
-#ifndef PORPOISE_DESKTOP
+/* The driver's WSI opening VideoOut: the handle is kept for V-Sync. (Playtendoh's core file is told of it
+ * instead: set_videoout_source.) */
+#if !defined(PORPOISE_DESKTOP) && !defined(PORPOISE_CORE)
 extern "C" int __wrap_sceVideoOutOpen(int user, int bus, int index, const void *parameter)
 {
     const int handle = __real_sceVideoOutOpen(user, bus, index, parameter);
     if (handle >= 0)
-    {
-        porpoise::vk::note_videoout(handle);
-        /* Refresh Rate: VRR: 119.88 Hz on the fresh handle, before the driver
-         * sets a flip rate or a buffer. The console offers it with the PS5 at
-         * 1440p or 4K on a 120 Hz TV; otherwise the output stays at 59.94. */
-        if (porpoise::vk::g_want_own_hfr.load())
-        {
-            const int offered = sceVideoOutIsOutputSupported(handle, 15, nullptr, nullptr, nullptr);
-            int taken = offered > 0 ? sceVideoOutConfigureOutput(handle, 15, nullptr, nullptr, nullptr) : -1;
-            long long period = 0;
-            if (taken == 0)
-            {
-                /* Taken, but is the TV at it? The median of six refreshes:
-                 * 8.3 ms at 120 Hz, VRR's slowest (17.5-26 ms) under VRR; a
-                 * TV that stayed at 60 Hz (16.7 ms) gets 59.94 back. */
-                long long gaps[6] = {};
-                bool waited = sceVideoOutWaitVblank(handle) == 0;
-                long long last = porpoise::vk::mono_ns();
-                for (long long &gap : gaps)
-                {
-                    if (!waited || sceVideoOutWaitVblank(handle) != 0)
-                    {
-                        waited = false;
-                        break;
-                    }
-                    const long long now = porpoise::vk::mono_ns();
-                    gap = now - last;
-                    last = now;
-                }
-                if (waited)
-                {
-                    std::sort(gaps, gaps + 6);
-                    period = (gaps[2] + gaps[3]) / 2;
-                }
-                if (period >= 15000000 && period < 17500000)
-                {
-                    sceVideoOutConfigureOutput(handle, 1, nullptr, nullptr, nullptr);
-                    taken = -2;
-                }
-            }
-            if (taken == 0)
-                porpoise::vk::g_own_hfr_handle.store(handle);
-            char line[160];
-            std::snprintf(line, sizeof line, "vk: 119.88 Hz %s (offered %d, configure %#x, a refresh %.2f ms)",
-                          taken == 0 ? "on" : taken == -2 ? "taken but the TV stayed at 60 Hz: 59.94 back" : "not taken",
-                          offered, unsigned(taken), period / 1e6);
-            ps5::debug::mark(line);
-        }
-    }
+        porpoise::vk::took_videoout(handle);
     return handle;
 }
 #endif
